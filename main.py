@@ -87,6 +87,11 @@ def main():
     return True
 
 if __name__ == "__main__":
+    # 打包成 exe 之后, 子进程会重新执行本程序, 这一行负责把子进程接住
+    # (Gradio 内部可能起子进程, 没有它会反复启动自己)
+    import multiprocessing
+    multiprocessing.freeze_support()
+
     try:
         if not main():
             show_text("have unkown error")
