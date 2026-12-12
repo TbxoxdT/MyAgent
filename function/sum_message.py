@@ -24,24 +24,31 @@ def requests_total_message(message, system_prompt_file_path, memory_file_path, t
             history_memory = json.load(f)
 
         # ================= 核心处理逻辑：先截断 =================
-        if len(history_memory) > MAX_MEMORY_LEN:
-            # 找最后一次的隔离结束标记
+        # 思路: 超上限就从【最早的一轮】开始整轮删掉, 删到不超为止.
+        # 整轮删(连标记一起)保证不会把"某轮的中间"切开,
+        # 否则会留下"assistant 有 tool_calls、后面却没有 tool 回复"的残局, API 会直接 400.
+        while len(history_memory) > MAX_MEMORY_LEN:
+            # 从前往后找第一个"一轮结束"标记
             cut_index = -1
-            for i in range(len(history_memory) - 1, -1, -1):
+            for i in range(len(history_memory)):
                 if history_memory[i] == insulation_cmd_end:
                     cut_index = i
                     break
-            
-            # 如果找到了，切一刀，只保留标记之后的
-            if cut_index != -1:
-                history_memory = history_memory[cut_index + 1:] 
-            else:
-                # 没找到，暴力截断保留最后 MAX_MEMORY_LEN 条
+
+            if cut_index == -1:
+                # 找不到轮尾(数据不完整), 退化成"只留最后 MAX 条"
                 history_memory = history_memory[-MAX_MEMORY_LEN:]
-                
-            # 防断头排雷：确保第一条不是 tool
-            while history_memory and history_memory[0].get("role") not in ["user", "system"]:
-                history_memory.pop(0)
+                break
+
+            # 把这最早的一整轮(轮首到轮尾, 含两个标记)扔掉
+            history_memory = history_memory[cut_index + 1:]
+
+        # 防断头排雷: 万一开头是某轮的半截(比如孤立的 tool 回复), 往后挪到用户消息为止
+        # 轮次标记本身算合法开头, 不要误删
+        while history_memory and history_memory[0] != insulation_cmd \
+                and history_memory[0] != insulation_cmd_end \
+                and history_memory[0].get("role") not in ["user", "system"]:
+            history_memory.pop(0)
 
         # ================= 核心处理逻辑：后过滤 =================
         memory_real_msg = []
