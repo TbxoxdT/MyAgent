@@ -1,0 +1,296 @@
+# === encoding: utf-8 ===
+# === language and version: python 3.14.5 ===
+# === project name: my_agent ===
+# === version: v1.0.0 ===
+
+# my_agent —— 一个自己搭的 AI Agent
+
+一个用 Python 从零写起的桌面 AI 助手：有图形界面、能调用真实工具（读写文件、查目录、上网）、
+有跨对话的记忆、有分级权限、能查账户余额。
+
+它不是一个"套壳聊天框"，而是把 Agent 该有的几块东西一块块手写出来：
+**启动自检 → 设置向导 → 组装上下文 → 调模型 → 判断要不要用工具 → 执行工具 → 回填结果 → 存记忆**。
+
+目标很简单：让它真的能干点活，而不是只会聊天。
+
+---
+
+## 一、现在能做什么
+
+- **图形界面**：Gradio 搭建，左侧信息栏（模型 / 余额 / 刷新），右侧对话区，铺满窗口
+- **8 个真实工具**：建文件、删文件、读文件、写文件、找文件、找目录、上网取正文、记录思考过程
+- **工具自动循环**：模型自己决定调哪个工具，最多连续 5 步，执行结果自动回填给模型
+- **跨对话记忆**：每轮对话落盘到 `memory/main_memory.json`，下次启动接着聊
+- **三档权限**：高 / 普通 / 低，对应三套安全提示词，限制它能碰哪些文件
+- **两种人设风格**：工作 / 聊天，对应不同的性格提示词和温度（0.2 / 0.8）
+- **余额查询**：支持 DeepSeek 和 Kimi（其余服务商没有公开接口，会明确提示）
+- **开机自检**：检查密钥、配置文件、提示词、记忆文件、API 连通性
+- **调用日志**：每次启动往 `use_journal.txt` 追加一行记录
+- **首次运行向导**：7 个问题配好全部参数，不用手改 JSON
+
+---
+
+## 二、目录结构
+
+```
+my_agent/
+├── main.py                     启动入口: 自检 → 读设置 → 起界面
+├── agent_function_main.py      一次对话的总调度(写记忆标记 + 调模型 + 进工具循环)
+├── setting.json                用户设置(模型、权限、温度、时区…)
+├── total_system_prompt.json    三段系统提示词
+├── tool_calling.json           工具的"说明书"(OpenAI tools 格式, 给模型看的)
+├── use_journal.txt             启动日志
+│
+├── function/                   底层功能, 一个文件一件事
+│   ├── power_on_self_test.py   开机自检
+│   ├── sum_message.py          组装要发给模型的消息(提示词 + 记忆 + 用户输入)
+│   ├── send_data.py            唯一碰网络的地方(调模型), 顺便读温度
+│   ├── work.py                 工具调用循环
+│   ├── add_memory.py           往记忆文件追加一条
+│   ├── get_balance.py          查余额(按服务商分派)
+│   ├── get_path.py             路径工具(源码 / exe 都能取对根目录)
+│   ├── get_time.py             取当前时间
+│   ├── get_location.py         取时区
+│   ├── get_api_key.py          从系统密钥库取 api_key
+│   ├── write_use_journal.py    写启动日志
+│   ├── popup_window.py         tkinter 弹窗
+│   └── show_error.py           把异常转成一句人话
+│
+├── tool/                       模型可以调用的工具
+│   ├── thinking_tool.py        读写思考过程
+│   ├── creat_file_tool.py      建空文件(不覆盖)
+│   ├── delete_file_tool.py     删文件
+│   ├── read_file_tool.py       读文件
+│   ├── write_file_tool.py      写 / 追加文件
+│   ├── find_file_path.py       递归找文件
+│   ├── find_dir_path.py        递归找文件夹
+│   └── go_internet_tool.py     抓网页正文
+│
+├── system_prompt/              三段提示词的"拼装车间"
+│   ├── system_prompt_main.py   入口: 依次调用下面三个
+│   ├── person_system_prompt.py 人设 + 偏工作/偏聊天段落 + 温度
+│   ├── safe_system_prompt.py   按权限写安全边界
+│   └── work_system_prompt.py   工作流(五阶段 + 输出格式)
+│
+├── user_setting/               首次运行的设置向导
+│   ├── user_setting_main.py    向导主流程(tkinter 循环弹窗)
+│   └── save_*.py               7 个模块, 各管一个设置项
+│
+├── The_UI/UI_main.py           Gradio 界面
+├── memory/                     记忆
+│   ├── main_memory.json        对话记忆(带轮次标记)
+│   ├── item_memory.md          临时思考(thinking 工具读写)
+│   └── forever_memory.md       长期记忆(预留)
+│
+└── development_words/          开发笔记、规范、架构草图
+```
+
+---
+
+## 三、快速开始
+
+### 环境
+
+- Windows（用到 keyring 的凭据管理器和 tkinter）
+- Python 3.14.5（项目自带 `.venv`）
+
+### 依赖
+
+```
+gradio        # 界面
+openai        # 调模型(OpenAI 兼容接口)
+requests      # 余额查询
+keyring       # 把 api_key 存进系统凭据库, 不写明文
+python-dotenv # 早期版本用来读 .env, 现在基本闲置
+```
+
+### 运行
+
+```powershell
+cd D:\my_agent
+D:\my_agent\.venv\Scripts\python.exe main.py
+```
+
+首次启动会依次做：自检 → 发现 `had_setting` 是 `false` → 弹设置向导 → 存盘后**直接进界面**。
+
+如果自检阶段就退出了（比如系统凭据库里还没有 api_key），先单独跑一次向导：
+
+```powershell
+D:\my_agent\.venv\Scripts\python.exe D:\my_agent\user_setting\user_setting_main.py
+```
+
+---
+
+## 四、首次运行：设置向导
+
+依次弹 6 个窗（最后一项是程序自动填的），全部确认后才写文件：
+
+| 顺序 | 问题 | 存到哪 | 谁负责存 |
+|---|---|---|---|
+| 1 | 用哪家模型 | `setting.json` → `base_url` | `save_what_ai.py` |
+| 2 | 这家的哪个模型 | `setting.json` → `model` | `save_model.py` |
+| 3 | 填 api_key | 系统凭据库（**不写文件**） | `save_api_key.py` |
+| 4 | 人设：默认 / 自己写 | `total_system_prompt.json` | `save_personality.py` |
+| 5 | 权限：高 / 普通 / 低 | `setting.json` → `agent_power` | `save_agent_power.py` |
+| 6 | 用途：工作 / 聊天 | `setting.json` → `agent_able` | `save_agent_able.py` |
+| — | 下载目录 + 时区（自动） | `location` / `utc_offset` | `save_system_power.py` |
+
+向导跑完还会顺手做两件事：把三段系统提示词拼好（`set_system_prompt`）、把 `had_setting` 置为 `true`。
+
+---
+
+## 五、一次对话是怎么走的
+
+```
+用户输入
+   │
+   ▼
+add_memory(轮次开始标记 INSULATION_CMD)
+   │
+   ▼
+sum_message: 系统提示词 + 历史记忆(截断/过滤标记) + 本次输入  → messages
+   │
+   ▼
+send_data → 模型  → 返回
+   │
+   ▼
+work: 有没有 tool_calls ?
+   ├── 没有 → 直接返回文本给用户
+   └── 有   → 逐个执行工具 → 结果作为 role=tool 塞回 messages → 再请求一次
+              （最多 5 步, 超了就收摊）
+   │
+   ▼
+add_memory(轮次结束标记 INSULATION_CMD_END)
+```
+
+几个刻意的设计：
+
+- **只有 `send_data.py` 碰网络**。换模型、加重试、改温度都只改这一处。
+- **温度不进函数参数**，`send_data` 每次自己去 `setting.json` 读，改完下一条消息就生效。
+- **工具的错误不抛给模型**，包成一句文本回填，模型自己决定重试还是换方案。
+- **记忆只在"整轮结束"时可靠落盘**，避免留下"有 tool_calls 没有 tool 回复"的孤儿消息。
+
+---
+
+## 六、工具清单
+
+模型看到的说明书是 `tool_calling.json`，实际执行在 `tool/`，两者靠名字对上（`work.py` 里的 `tools_map`）。
+
+| 工具名 | 参数 | 作用 |
+|---|---|---|
+| `thinking` | `use_mod`(read/write), `thinking_text` | 把思考过程写进 `memory/item_memory.md` 或读出来 |
+| `creat_file` | `file_path`, `encoding` | 建一个空文件，**绝不覆盖**已有文件 |
+| `delete_file` | `file_path` | 删文件（不能删文件夹） |
+| `read_file` | `file_path`, `encoding` | 读文件内容 |
+| `write_file` | `file_path`, `write_message`, `mode`, `encoding` | 写文件，默认 `a` 追加，`w` 覆盖 |
+| `find_file_path` | `directory`, `keyword`, `max_results` | 递归找文件，支持 `*.txt` 通配符 |
+| `find_dir_path` | `directory`, `keyword`, `max_results` | 递归找文件夹 |
+| `go_internet` | `url` | 抓网页并提取正文，支持传多个 URL |
+
+加一个新工具需要动三处：写 `tool/xxx.py`、在 `tool_calling.json` 加一条说明、在 `work.py` 的 `tools_map` 里注册。
+
+---
+
+## 七、数据文件
+
+| 文件 | 作用 | 谁写 |
+|---|---|---|
+| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` | 设置向导 / `person_system_prompt.py`（写温度） |
+| `total_system_prompt.json` | 三段提示词：`personality_system_prompt` `safe_system_prompt` `work_system_prompt` | 设置向导 + `system_prompt/` |
+| `tool_calling.json` | 工具说明书，一个数组，元素是 OpenAI tools 格式 | 手写 |
+| `memory/main_memory.json` | 对话记忆，一个**数组**，元素是消息或轮次标记 | `add_memory.py` |
+| `memory/item_memory.md` | 临时思考区，`thinking` 工具读写 | 模型通过工具 |
+| `use_journal.txt` | 启动日志，每次追加一行 | `write_use_journal.py` |
+
+### 记忆是怎么分轮的
+
+`main_memory.json` 是一个扁平数组，用一对标记把对话切成轮：
+
+```json
+[
+  {"INSULATION_CMD": "以此条信息至结束提示为一轮对话"},
+  {"role": "user", "content": "帮我看看 D 盘"},
+  {"role": "assistant", "content": null, "tool_calls": [...]},
+  {"role": "tool", "tool_call_id": "call_1", "content": "..."},
+  {"role": "assistant", "content": "看完了"},
+  {"INSULATION_CMD_END": "一轮结束"}
+]
+```
+
+好处：**一轮的开头和结尾是明确的**。以后要做"删掉最老的几轮"，整轮砍掉即可，
+不会出现"assistant 发了 tool_calls、后面的 tool 回复被切掉"这种会让 API 直接 400 的残局。
+
+组装上下文时（`sum_message.py`）会把两个标记过滤掉，所以模型看不到它们。
+
+---
+
+## 八、系统提示词的三段
+
+| 段 | 内容 | 由谁生成 |
+|---|---|---|
+| 人设 | 用户写的人设 + "偏工作/偏聊天"那段 + 对应温度 | `person_system_prompt.py` |
+| 安全 | 按 `agent_power` 选一套边界 + 通用总则 | `safe_system_prompt.py` |
+| 工作流 | 强制五阶段：查记忆 → 拆任务 → 写计划 → 逐步执行 → 汇总输出 | `work_system_prompt.py` |
+
+拼装时机：设置向导最后一步（`set_system_prompt`）。**顺序很重要**——它要读
+`setting.json` 里的权限和用途，所以必须在那些值存好之后调用。
+
+---
+
+## 九、权限分级（重要）
+
+| 等级 | 允许 | 写进提示词的说法 |
+|---|---|---|
+| 高 | 可读写系统盘、可改自身源码 | 最高权限，但警告别鲁莽 |
+| 普通 | 只能操作系统盘之外，且不能碰自身文件 | 默认值 |
+| 低 | 只读 + 上网，禁止任何创建/修改/删除 | — |
+
+**必须说清楚的一点**：目前的权限**只写在提示词里**，是靠模型自觉遵守的，
+代码层面没有拦截。也就是说，如果模型"想"越界，`write_file` 这类工具本身不会拒绝。
+真要安全，得在 `tool/` 每个函数里做路径白名单校验——这是下一步的事。
+
+---
+
+## 十、余额查询
+
+| 服务商 | 接口 | 说明 |
+|---|---|---|
+| DeepSeek | `GET /user/balance` | 普通 api_key 就行 |
+| Kimi / Moonshot | `GET /v1/users/me/balance` | 普通 api_key 就行 |
+| 其余 15 家 | 无公开接口 | 显示"该服务商没有公开的余额接口" |
+
+MiniMax / Anthropic 有查询接口，但都要 **Admin Key**（另一种密钥），普通推理密钥调不通，所以没接。
+
+---
+
+## 十一、开发约定
+
+取自 `development_words/编写规范.txt`，代码里基本都遵守：
+
+- **命名**：函数 `小写_下划线`，变量 `小写_下划线`，常量 `全大写`，类名 `首字母大写`
+- **提示前缀**：报错 `[!]`、提问 `[+]`、执行 `[@]`、提示 `[*]`
+- **传参**：不用位置参数，一律 `参数名=值`，并且带上 `func_name`（单参数函数除外）
+- **路径**：一律走 `function/get_path.py`，不手写 `Path(__file__).parent.parent`
+  （否则打包成 exe 之后会指到临时目录，用户的配置就"丢"了）
+- **导入**：项目内部一律绝对导入 `from function.xxx import yyy`，文件顶部三行把
+  根目录加进 `sys.path`，这样每个文件单独运行也不会报 `ModuleNotFoundError`
+- **弹窗**：界面之外统一 tkinter，界面之内用 Gradio
+
+---
+
+## 十二、已知限制 / 待办
+
+**功能层面**
+
+- 记忆截断策略还比较粗：超过 200 条时只保留"最后一轮"，理想做法是保留最近 N 轮 + 一条总结
+- 权限没有代码级拦截，只靠提示词（见第九节）
+- `location`（下载目录）存下来了，但还没有任何代码按它做路径校验
+- 并发不安全：Gradio 同时来两个请求时，两边都会读改写记忆文件，后写的会覆盖先写的
+- 桌面快捷方式、安装包还没做
+
+**代码层面**
+
+- `system_prompt/` 三个模块里还有 `print`，界面上看不到
+- `requirements.txt` 是 **UTF-16（带 BOM）** 编码，按 UTF-8 打开会乱码；
+  建议另存成 UTF-8，或者直接 `pip freeze > requirements.txt` 重新导出一次
+- `main.py` 里 `load_dotenv` / `os` / `Path` 已经用不到了

@@ -1,0 +1,70 @@
+import os
+import json
+
+import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+
+from function.show_error import show_error_msg
+from function.popup_window import show_text
+
+power_high = """
+<your_power>
+    你被用户赋予了最高权限.
+    你可以随意读写或创建文件,也可以读取系统盘文件.
+    在用户明确授权的情况下,你可以对系统盘文件进行修改或删除.
+    此外,你可以直接修改自身agent的源代码和提示词设定.
+    警告:请保持绝对理智,切勿采取过于鲁莽的操作,以免导致电脑系统崩溃或核心文件损坏.
+</your_power>
+"""
+power_middle = """
+<your_power>
+    你拥有普通操作权限.
+    你可以自由读取,写入或修改系统盘之外的文件.
+    但请严格遵守以下安全边界:绝对禁止操作任何系统盘文件和你自身所在的文件.
+    同时,即使是在非系统盘区域,用户明确指定不能碰的文件或目录,也绝对不可触碰.
+</your_power>
+"""
+power_lower = """
+<your_power>
+    你拥有低权限.
+    你唯一被允许的操作是读取文件内容或者上网.
+    绝对禁止创建,修改,移动或删除任何文件,不可以使用终端工具等可对.
+    任何操作都必须严格限制在纯读取的范围内.
+</your_power>
+"""
+
+count_safe_prompt = """
+<safe_prompt>
+    对于总的,有以下几点.
+    1.按照系统提示此和用户的意愿行事或回答
+    2.尽量避免对用户电脑造成伤害
+    3.关于用户提问,先想是不是,再说是什么,不知道就如实说
+    4.可以常写永久记忆,可以在电脑上找一个不敏感的地方,但用户问你在哪时你要说
+</safe_prompt>
+"""
+
+def safe_prompt(func_name, system_prompt_file_path, setting_file_path):
+    func_name = "safe_prompt"
+    try:
+        with open(system_prompt_file_path, "r", encoding="utf-8") as f:
+            system_prompt_data = json.load(f)
+        with open(setting_file_path, "r", encoding="utf-8") as f:
+            setting_data = json.load(f)
+
+        if "高权限" in setting_data["agent_power"]:
+            end_safe_prompt = power_high
+        elif "普通权限" in setting_data["agent_power"]:
+            end_safe_prompt = power_middle
+        elif "低权限" in setting_data["agent_power"]:
+            end_safe_prompt = power_lower
+        else:
+            # 默认值
+            end_safe_prompt = power_middle
+
+        system_prompt_data["safe_system_prompt"] = end_safe_prompt + count_safe_prompt
+        with open(system_prompt_file_path, "w", encoding="utf-8") as f:
+            json.dump(system_prompt_data, f, ensure_ascii=False, indent=4)
+    except Exception as e:
+        error_msg = show_error_msg(func_name=func_name, error_msg=e)
+        print(error_msg)

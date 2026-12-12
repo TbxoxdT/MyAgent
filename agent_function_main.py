@@ -1,0 +1,87 @@
+#===== 第三方库 =====
+import json
+import os
+
+#===== function =====
+from function.show_error import show_error_msg
+from function.send_data import send_data
+from function.sum_message import requests_total_message
+from function.work import work
+from function.add_memory import add_memory
+
+#===== global variable =====
+use_tool_step = 0
+wait_loop = 0
+
+#===== global constant =====
+MAX_USE_TOOL_STEP = 5
+MAX_WAIT_LOOP = 5
+INSULATION_CMD = {"INSULATION_CMD": "以此条信息至结束提示为一轮对话"}
+INSULATION_CMD_END = {"INSULATION_CMD_END": "一轮结束"}
+
+def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path):
+    func_name = "function_main"
+    try:
+        # 加轮首提示
+        add_memory(
+            func_name=func_name, 
+            memory_file_path=memory_file_path, 
+            add_memory_msg=INSULATION_CMD
+        )
+
+        # 将用户发来的信息存进历史记录里面
+        add_memory(
+            func_name=func_name, 
+            memory_file_path=memory_file_path, 
+            add_memory_msg={"role": "user", "content": message}
+        )
+
+        # 获得历史记忆和tool_call
+        total_msg, tool_call_json = requests_total_message(
+            message=message,
+            system_prompt_file_path=system_prompt_file_path,
+            memory_file_path=memory_file_path,
+            tool_call_file_path=tool_call_file_path,
+            insulation_cmd=INSULATION_CMD,
+            insulation_cmd_end=INSULATION_CMD_END
+        )
+
+        # 发送第一次请求
+        res = send_data(
+            func_name=func_name,
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+            tool_call_msg=tool_call_json,
+            post_msg=total_msg
+        )
+        
+        if res is None:
+            return "API 请求失败，请检查网络或 Key。"
+
+        # 直接进 work 循环，里面会自动判断是否需要使用工具
+        final_answer = work(
+            func_name=func_name, 
+            res=res, 
+            total_msg=total_msg, 
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+            tool_call_json=tool_call_json,
+            memory_file_path=memory_file_path,
+            max_use_tool_step=MAX_USE_TOOL_STEP,
+            use_step=use_tool_step
+        )
+
+        # 加结尾提示
+        add_memory(
+            func_name=func_name, 
+            memory_file_path=memory_file_path, 
+            add_memory_msg=INSULATION_CMD_END
+        )
+        
+        return final_answer
+
+    except Exception as e:
+        error_text = show_error_msg(func_name=func_name, error_msg=e)
+        return error_text

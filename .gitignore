@@ -1,0 +1,29 @@
+# ===== 环境 =====
+.venv/
+__pycache__/
+*.pyc
+function/__pycache__/
+memory/__pycache__/
+system_prompt/__pycache__/
+The_UI/__pycache__/
+tool/__pycache__/
+user_setting/__pycache__/
+
+# ===== 密钥 =====
+.env
+.vscode/
+
+# ===== 运行时数据: 由 function/first_run.py 自动生成, 不进仓库 =====
+# 注意: 只忽略根目录的同名文件, 否则会把 resources/ 里的模板一起挡掉
+/setting.json
+/memory/main_memory.json
+/memory/item_memory.md
+/use_journal.txt
+
+# ===== 打包产物 =====
+build/
+dist/
+
+# ===== 个人笔记(可选: 想上传就从下面删掉) =====
+development_words/
+test.py
