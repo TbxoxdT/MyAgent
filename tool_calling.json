@@ -46,7 +46,7 @@
                 },
                 "required": [
                     "file_path",
-                    "file_code"
+                    "encoding"
                 ]
             }
         }
@@ -209,6 +209,48 @@
                 "required": [
                     "url"
                 ]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_file",
+            "description": "执行指定的文件（如 .exe, .bat, .py 等），并返回执行结果。注意：执行超时时间为20秒。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "要执行的文件的完整绝对路径，例如 C:\\Users\\User\\Downloads\\test.exe 或 test.py"
+                    },
+                    "file_args": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "传递给该文件的命令行参数列表，例如 ['--version', '-h']。如果没有参数则不传。"
+                    },
+                    "encoding": {
+                        "type": "string",
+                        "description": "捕获输出时使用的编码格式，默认 utf-8。如果是 Windows 命令行通常可能是 gbk。"
+                    }
+                },
+                "required": [
+                    "file_path"
+                ]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_now_time",
+            "description": "获取当前的系统真实日期、时间以及星期几。当用户询问当前时间、日期或涉及需要时间计算的场景时使用。",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
             }
         }
     }

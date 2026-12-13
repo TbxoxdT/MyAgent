@@ -15,8 +15,51 @@ from tool.find_file_path import find_file_path
 from tool.go_internet_tool import go_internet
 from tool.read_file_tool import read_file
 from tool.write_file_tool import write_file
+from tool.run_file_tool import run_file
+from tool.get_now_time_tool import get_now_time
 
-def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, memory_file_path, max_use_tool_step, use_step):
+# 工具名 -> 界面上显示的"正在干什么"
+TOOL_STATUS_TEXT = {
+    "thinking": "正在整理思路",
+    "creat_file": "正在创建文件",
+    "write_file": "正在写入文件",
+    "read_file": "正在读取文件",
+    "delete_file": "正在删除文件",
+    "find_file_path": "正在查找文件",
+    "find_dir_path": "正在查找目录",
+    "go_internet": "正在浏览网页",
+    "run_file": "正在执行文件",
+    "get_now_time": "正在获取当前时间"
+}
+
+
+def build_status_text(tool_name, args):
+    """把一次工具调用翻成一句人话, 给界面显示用, 例如: 正在创建文件[D:\\a.txt]"""
+    base = TOOL_STATUS_TEXT.get(tool_name)
+    if base is None:
+        return "正在使用工具[" + str(tool_name) + "]"
+
+    detail = ""
+    if isinstance(args, dict):
+        # 挑一个最有代表性参数放进方括号
+        for key in ("file_path", "url", "keyword", "directory", "use_mod"):
+            value = args.get(key)
+            if not value:
+                continue
+            if isinstance(value, list):          # go_internet 支持一次传多个网址
+                value = value[0] if value else ""
+            detail = str(value)
+            break
+
+    if detail:
+        if len(detail) > 60:                     # 太长的路径截一下, 免得刷屏
+            detail = detail[:57] + "..."
+        return base + "[" + detail + "]"
+    return base
+
+
+def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, memory_file_path,
+         max_use_tool_step, use_step, status_callback=None):
     func_name = "work"
     tools_map = {
         "thinking": thinking,
@@ -26,7 +69,9 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
         "find_dir_path": find_dir_path,
         "go_internet": go_internet,
         "write_file": write_file,
-        "read_file": read_file
+        "read_file": read_file,
+        "run_file": run_file,
+        "get_now_time": get_now_time
     }
 
     while use_step < max_use_tool_step:
@@ -64,7 +109,15 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
             tool_name = tool_call["function"]["name"]
             tool_id = tool_call["id"]
             args = json.loads(tool_call["function"]["arguments"])
-            
+
+            # 通知界面"现在在干什么"(比如 正在创建文件[D:\a.txt])
+            if status_callback is not None:
+                try:
+                    status_callback(build_status_text(tool_name, args))
+                except Exception:
+                    pass          # 界面那边出错不该影响干活
+
+
             # 执行对应的函数
             if tool_name in tools_map:
                 try:

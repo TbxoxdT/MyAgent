@@ -46,7 +46,7 @@
                 },
                 "required": [
                     "file_path",
-                    "file_code"
+                    "encoding"
                 ]
             }
         }

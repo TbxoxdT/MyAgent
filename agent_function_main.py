@@ -19,7 +19,7 @@ MAX_WAIT_LOOP = 5
 INSULATION_CMD = {"INSULATION_CMD": "以此条信息至结束提示为一轮对话"}
 INSULATION_CMD_END = {"INSULATION_CMD_END": "一轮结束"}
 
-def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path):
+def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path, status_callback=None):
     func_name = "function_main"
     try:
         # 加轮首提示
@@ -46,6 +46,13 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
             insulation_cmd_end=INSULATION_CMD_END
         )
 
+        # 通知界面: 开始想了
+        if status_callback is not None:
+            try:
+                status_callback("正在思考…")
+            except Exception:
+                pass
+
         # 发送第一次请求
         res = send_data(
             func_name=func_name,
@@ -70,7 +77,8 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
             tool_call_json=tool_call_json,
             memory_file_path=memory_file_path,
             max_use_tool_step=MAX_USE_TOOL_STEP,
-            use_step=use_tool_step
+            use_step=use_tool_step,
+            status_callback=status_callback
         )
 
         # 加结尾提示

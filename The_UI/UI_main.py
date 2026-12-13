@@ -1,5 +1,9 @@
 import gradio
 
+import queue
+import threading
+import time
+
 import sys
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
@@ -27,22 +31,63 @@ PAGE_CSS = (
 )
 
 
+def stream_with_status(runner):
+    """把"后台线程跑活 + 队列回报进度"这套封装起来
+
+    runner 是一个只接收一个参数的函数: runner(报告函数).
+    它干活时调用"报告函数(一句话)", 最后返回要给用户看的正式回复.
+    这个生成器会先把进度一条条 yield 出去, 最后 yield 正式回复.
+    """
+    status_queue = queue.Queue()
+
+    def worker():
+        try:
+            final_text = runner(status_queue.put)
+        except Exception as error:
+            final_text = "出错了: " + str(error)
+        # 用元组表示"干完了", 和普通进度文字区分开
+        status_queue.put(("完成", final_text))
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    progress_lines = []
+    while True:
+        item = status_queue.get()
+        if isinstance(item, tuple):
+            # 就是最终回复了. 用"打字机"效果分几次吐出来, 别一整段砸出来.
+            # 刷新次数固定最多 60 次, 所以再长的回答也就拖 1 秒出头.
+            final_text = item[1] or "（没有返回内容）"
+            step = max(1, len(final_text) // 30)
+            for start in range(0, len(final_text), step):
+                yield final_text[:start + step]
+                time.sleep(0.015)
+            return
+        progress_lines.append("· " + item)
+        yield "\n".join(progress_lines)
+
+
 def GUI(func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path):
     func_name = "GUI"
 
     def chat_wrapper(message, history):
-        res = function_main(
-            message=message,
-            history=history,
-            func_name=func_name,
-            api_key=api_key,
-            base_url=base_url,
-            model=model,
-            system_prompt_file_path=system_prompt_file_path,
-            memory_file_path=memory_file_path,
-            tool_call_file_path=tool_call_file_path
-        )
-        return res
+        """Gradio 的回调: 是个生成器, 所以能边跑边刷新同一个气泡"""
+
+        def runner(report):
+            # 真正的活在这里, report 就是往界面推进度用的函数
+            return function_main(
+                message=message,
+                history=history,
+                func_name=func_name,
+                api_key=api_key,
+                base_url=base_url,
+                model=model,
+                system_prompt_file_path=system_prompt_file_path,
+                memory_file_path=memory_file_path,
+                tool_call_file_path=tool_call_file_path,
+                status_callback=report
+            )
+
+        yield from stream_with_status(runner=runner)
 
     def show_balance():
         """查一次余额; 查不到就把原因当文字显示出来, 不让整个界面报错"""
@@ -71,7 +116,10 @@ def GUI(func_name, api_key, base_url, model, system_prompt_file_path, memory_fil
 
                 # ---------- 右边: 聊天(宽, 撑满到底) ----------
                 with gradio.Column(scale=5):
-                    chat_box = gradio.Chatbot(height=CHAT_HEIGHT, show_label=False)
+                    # reasoning_tags: 模型输出里 <thinking>...</thinking> 之间的内容
+                    # 会被单独抽成一条可折叠的 "Reasoning" 消息, 显示在正式回复前面
+                    chat_box = gradio.Chatbot(height=CHAT_HEIGHT, show_label=False,
+                                              reasoning_tags=[("<thinking>", "</thinking>")])
                     gradio.ChatInterface(fn=chat_wrapper, chatbot=chat_box)
 
             # 页面打开时自动查一次
