@@ -6,7 +6,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from function.show_error import show_error_msg
 
-MAX_MEMORY_LEN = 200
+MAX_MEMORY_LEN = 300
 
 def requests_total_message(message, system_prompt_file_path, memory_file_path, tool_call_file_path, insulation_cmd, insulation_cmd_end):
     total_msg = []

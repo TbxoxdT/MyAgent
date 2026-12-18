@@ -6,7 +6,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from function.show_error import show_error_msg
 
-def creat_file(file_path, encoding):
+def creat_file(file_path: str, encoding: str = "utf-8"):
     func_name = "creat_file"
     try:
         if os.path.exists(file_path):

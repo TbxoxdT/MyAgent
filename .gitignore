@@ -24,6 +24,6 @@ user_setting/__pycache__/
 build/
 dist/
 
-# ===== 个人笔记(可选: 想上传就从下面删掉) =====
+# ===== 个人笔记 =====
 development_words/
 test.py

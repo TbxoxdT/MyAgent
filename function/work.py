@@ -10,13 +10,14 @@ from function.show_error import show_error_msg
 from tool.thinking_tool import thinking
 from tool.creat_file_tool import creat_file
 from tool.delete_file_tool import delete_file
-from tool.find_dir_path import find_dir_path
-from tool.find_file_path import find_file_path
+from tool.find_path_tool import find_path
 from tool.go_internet_tool import go_internet
 from tool.read_file_tool import read_file
 from tool.write_file_tool import write_file
 from tool.run_file_tool import run_file
 from tool.get_now_time_tool import get_now_time
+from tool.run_powershell import run_powershell
+from tool.creat_docker_env import creat_docker_env
 
 # 工具名 -> 界面上显示的"正在干什么"
 TOOL_STATUS_TEXT = {
@@ -25,11 +26,12 @@ TOOL_STATUS_TEXT = {
     "write_file": "正在写入文件",
     "read_file": "正在读取文件",
     "delete_file": "正在删除文件",
-    "find_file_path": "正在查找文件",
-    "find_dir_path": "正在查找目录",
+    "find_path": "正在查找路径",
     "go_internet": "正在浏览网页",
     "run_file": "正在执行文件",
-    "get_now_time": "正在获取当前时间"
+    "get_now_time": "正在获取当前时间",
+    "run_powershell": "正在运行powershell",
+    "creat_docker_env": "正在创建docker容器环境"
 }
 
 
@@ -63,15 +65,16 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
     func_name = "work"
     tools_map = {
         "thinking": thinking,
-        "find_file_path": find_file_path,
+        "find_path": find_path,
         "creat_file": creat_file,
         "delete_file": delete_file,
-        "find_dir_path": find_dir_path,
         "go_internet": go_internet,
         "write_file": write_file,
         "read_file": read_file,
         "run_file": run_file,
-        "get_now_time": get_now_time
+        "get_now_time": get_now_time,
+        "run_powershell": run_powershell,
+        "creat_docker_env": creat_docker_env
     }
 
     while use_step < max_use_tool_step:

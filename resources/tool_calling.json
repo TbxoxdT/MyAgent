@@ -73,62 +73,6 @@
     {
         "type": "function",
         "function": {
-            "name": "find_dir_path",
-            "description": "在指定的目录下，递归（包含所有子文件夹）查找符合条件的文件夹。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "directory": {
-                        "type": "string",
-                        "description": "要搜索的绝对根目录路径，例如 C:\\Users\\User\\Downloads"
-                    },
-                    "keyword": {
-                        "type": "string",
-                        "description": "搜索关键字。例如传 'test' 会查找包含 test 的文件夹；支持通配符如 'test*'。如果传空字符串则匹配所有文件夹。"
-                    },
-                    "max_results": {
-                        "type": "integer",
-                        "description": "最大返回结果数量，默认20。防止结果过多导致刷屏。"
-                    }
-                },
-                "required": [
-                    "directory",
-                    "keyword"
-                ]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "find_file_path",
-            "description": "在指定的目录下，递归（包含所有子文件夹）查找符合条件的文件。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "directory": {
-                        "type": "string",
-                        "description": "要搜索的绝对根目录路径，例如 C:\\Users\\User\\Downloads"
-                    },
-                    "keyword": {
-                        "type": "string",
-                        "description": "搜索关键字。例如传 'test' 会查找包含 test 的文件；支持通配符如 '*.txt' 或 '*.py'。如果传空字符串则匹配所有文件。"
-                    },
-                    "max_results": {
-                        "type": "integer",
-                        "description": "最大返回结果数量，默认20。防止结果过多导致 Token 爆炸。"
-                    }
-                },
-                "required": [
-                    "directory",
-                    "keyword"
-                ]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "read_file",
             "description": "读取指定路径的文件内容。",
             "parameters": {
@@ -208,6 +152,113 @@
                 },
                 "required": [
                     "url"
+                ]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_file",
+            "description": "执行指定的文件（如 .exe, .bat, .py 等），并返回执行结果。注意：执行超时时间为20秒。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "要执行的文件的完整绝对路径，例如 C:\\Users\\User\\Downloads\\test.exe 或 test.py"
+                    },
+                    "file_args": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "传递给该文件的命令行参数列表，例如 ['--version', '-h']。如果没有参数则不传。"
+                    },
+                    "encoding": {
+                        "type": "string",
+                        "description": "捕获输出时使用的编码格式，默认 utf-8。如果是 Windows 命令行通常可能是 gbk。"
+                    }
+                },
+                "required": [
+                    "file_path"
+                ]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_now_time",
+            "description": "获取当前的系统真实日期、时间以及星期几。当用户询问当前时间、日期或涉及需要时间计算的场景时使用。",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_powershell",
+            "description": "在 Windows 系统上执行单行 PowerShell 命令。注意：此工具极度危险！仅限用于查询系统信息（如查IP、查进程、查环境变量）运行文件脚本等低危操作。绝对禁止用于删除文件、修改系统配置或下载网络文件。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "要执行的 PowerShell 命令，例如 'Get-Process' 或 'Get-NetIPAddress'。tool中长这样['powershell', '-NoProfile', '-NonInteractive', '-Command', command]"
+                    }
+                },
+                "required": [
+                    "command"
+                ]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "creat_docker_env",
+            "description": "在一个完全隔离且断网的 Docker 沙箱中执行 Python 代码。适用于测试代码、运行危险脚本或处理未知文件。注意：沙箱内无法访问外部网络，且文件系统为临时只读（仅 /app 可写），超时时间为15秒。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "code_string": {
+                        "type": "string",
+                        "description": "要执行的完整 Python 代码。请确保代码包含打印语句（print）以便获取执行结果。"
+                    }
+                },
+                "required": [
+                    "code_string"
+                ]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_path",
+            "description": "在指定目录或全盘中搜索文件/文件夹。不传 directory 时默认搜索工作目录（setting.json 的 location）或用户主目录；传 'all' 可全盘搜索（会自动跳过系统目录并限时12秒，防止卡死）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "directory": {
+                        "type": "string",
+                        "description": "搜索目录。可传具体绝对路径；留空则默认搜工作目录/用户主目录；传 'all' 表示全盘搜索。"
+                    },
+                    "keyword": {
+                        "type": "string",
+                        "description": "搜索关键字，支持普通文本（如 report）或通配符（如 *.py、test*）。"
+                    },
+                    "max_results": {
+                        "type": "integer",
+                        "description": "最多返回结果数，默认20，最大100。"
+                    }
+                },
+                "required": [
+                    "keyword"
                 ]
             }
         }

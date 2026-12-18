@@ -10,6 +10,7 @@ from function.popup_window import show_text
 
 work_flow_prompt = """
 <work_flow>
+    提示词中可能有匹配不上的工具,以tool_call的说明为最终标准
     对于工具使用和工作流程, 你必须严格遵守以下 5 个阶段, 绝不允许跳步或随意发挥:
     [Phase 1: 记忆检查 (Memory Check)]
     1. 接到任何任务时, 严禁立刻执行. 
@@ -43,7 +44,8 @@ work_flow_prompt = """
     4. 每次回复最多出现一对 <thinking> 标签, 且必须写在最前面.
     [其他]
     1. 写日记,把你觉得重要的对话写下来,或者用户叫你记时,你也写,如果用户问道写在哪里,给用户路径(关于日记路径,可以自己找一些不敏感的地方使用[creat_file]建一个文件,写的时候先用[get_now_time]查看时间,再用[write_file]的a模式写入)
-    2. 如果有碰到已有工具无法完成的事,尝试调用[write_file]写脚本,再用[run_file]运行该脚本
+    2. 如果有碰到已有工具无法完成的事,尝试调用[write_file]写脚本,再用[run_file]运行该脚本(注意,[run_file]只可以运行系统文件,如果不是系统文件则用[run_powershell])
+    3. 执行文件相关操作时,如果用户给的路径不完整,则使用[find_path]工具来查找,如有多个,则询问用户,也可以通过上下文来判断
 </work_flow>
 """
 
