@@ -42,12 +42,12 @@ WINDOW_HEIGHT = 380
 DEFAULT_API_NAME = "deepseek"
 DEFAULT_MODEL = "deepseek-chat"
 DEFAULT_PERSONALITY = "你是一个严谨可靠的中文助手，回答简洁，不确定的地方直接说明。"
-DEFAULT_NONE_IMAGE_API_KEY = "无识图api_key"
+DEFAULT_NONE_IMAGE_API_KEY = "无视觉模型api_key"
 DEFAULT_IMAGE_API_NAME = "agnes"
 DEFAULT_IMAGE_MODEL = "agnes-image-2.5-flash"
 
 PERSON_LIST = ["默认", "自定义"]
-CHOOSE_IMAGE_API = ["无识图api_key", "有识图api_key,并填写"]
+CHOOSE_IMAGE_API = ["无视觉模型api_key", "有视觉模型api_key,并填写"]
 AGENT_POWER_LIST = ["高权限", "普通权限", "低权限"]
 AGENT_ABLE_LIST = ["工作", "聊天"]
 
@@ -271,7 +271,7 @@ def ask_yes_no(title, tip):
 def user_setting():
     """按顺序问一遍，问完存文件"""
 
-    show_message("开始设置", "[*] 第一次使用，先设置一遍\n\n本agent已提供识图接口，填入api key即可使用")
+    show_message("开始设置", "[*] 第一次使用，先设置一遍\n\n本agent已提供视觉模型接口，填入api key即可使用")
 
     # 以前存过设置的话，把旧值当默认值，省得每次都从零填
     # old 是 json 读出来的字典, 里面可能是文字也可能是空值, 所以标成 Any
@@ -368,19 +368,20 @@ def user_setting():
     #     if image_api_key is None:
     #         return False
     choose_bool = 0
-    have_image_api = choose(title="识图 api key", tip="[+] 你有识图api key吗",
+    have_image_api = choose(title="视觉 api key", tip="[+] 你有视觉模型api key吗",
         options=CHOOSE_IMAGE_API,default_index=choose_bool)
-    if have_image_api != "无识图api_key":
+    # 和最前面那个选项比, 以后改文案也不会漏
+    if have_image_api != CHOOSE_IMAGE_API[0]:
         have_image_model = True
         # 选识图api厂商
         image_seller_list = list(image_api_base_url.keys())
         image_seller_list.remove("agnes")
         image_seller_list.insert(0, "agnes")
-        image_api_seller = ask_dropdown(title="选择识图模型服务商", tip="[+] 用什么模型？",
+        image_api_seller = ask_dropdown(title="选择视觉模型服务商", tip="[+] 用什么模型？",
             options=image_seller_list, default=DEFAULT_IMAGE_API_NAME)
         if image_api_seller is None:
             return False
-        # 选识图模型
+        # 选视觉模型
         image_model_list = IMAGE_MODEL_LIST.get(image_api_seller)
         if not image_model_list:
             image_model_list = [DEFAULT_IMAGE_MODEL]
@@ -388,12 +389,12 @@ def user_setting():
         if old.get("model") in image_model_list:
             default_image_model = old.get("model")
 
-        image_model_name = ask_dropdown(title="选择识图模型", tip="[+] " + image_api_seller + " 使用哪个模型？",
+        image_model_name = ask_dropdown(title="选择视觉模型", tip="[+] " + image_api_seller + " 使用哪个模型？",
             options=image_model_list, default=default_image_model)
         if image_model_name is None:
             return False
         # 填写api_key
-        image_api_key = ask_text(title="input_api_key", tip="[+] 填你的识图api_key（输入时会显示成星号）",
+        image_api_key = ask_text(title="input_api_key", tip="[+] 填你的视觉模型api_key（输入时会显示成星号）",
             need_length=20, secret=True)
         if image_api_key is None:
             return False
@@ -414,9 +415,9 @@ def user_setting():
     info = info + "下载文件夹：" + location + "\n"
     info = info + "时区：" + utc_offset + "\n"
     if image_model_name is None:
-        info = info + "识图模型" + "无" + "\n"
+        info = info + "视觉模型" + "无" + "\n"
     else:
-        info = info + "识图模型" + image_model_name + "\n"
+        info = info + "视觉模型" + image_model_name + "\n"
 
     if not ask_yes_no(title="确认设置", tip=info):
         return False
