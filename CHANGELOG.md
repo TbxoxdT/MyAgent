@@ -1,39 +1,44 @@
 # 更新日志
 
-## v1.0.4 — 2026-12-19
+## v1.0.5 — 2026-12-19
 
-**会画图了**
+**会自己找你聊天了**
 
 ### 新增
 
-- **生图工具 `creat_image`**：调用图像生成 API，按提示词画图并保存到指定路径
-  - 参数：`save_file_path`（保存的完整路径）、`prompt`（提示词）、`size`（尺寸，默认 `1024x1024`）
-  - 独立配置：可以在设置向导里单独填一个生图 API（厂商 / 模型 / key），和主对话模型分开
-  - key 存在系统凭据库的 `image_agent` → `image_api_key`，不写明文文件
-- **设置向导新增视觉模型 / 生图 API 配置**：
-  - 先问「你有没有视觉模型 api key」，选「无」就跳过后续问题
-  - 选「有」则依次选服务商（17 家，含 agnes）、模型、填 key
-  - `setting.json` 新增 `image_api` 配置块：`have_image_api` / `image_api_key_base_url` / `image_api_model`
+- **识图工具 `look_image`**：调用视觉模型看图片
+  - 参数：`image_path`（图片完整路径）、`prompt`（想问的问题，不传则默认描述图片）
+  - 单张图片上限 20MB，超过会提示先压缩
+  - 和生图共用 `image_api` 配置（厂商、模型、key）
+  - 调用时界面进度显示「正在识别图片」
+- **空闲自动发话**：
+  - 用户 120 秒不说话，AI 会主动找用户聊天（`IDLE_TIMEOUT = 120`）
+  - 最多主动发话 3 次（`MAX_IDLE_TRIGGERS = 3`）
+  - 3 次之后继续安静 120 秒，界面提示「程序将在 2 秒后自动关闭」，然后自动退出
+  - 用户一发消息，计数清零重新算
+  - 主动发话同样带着完整的历史记忆（从 `main_memory.json` 读取）
+  - 这几项都是 `UI_main.py` 顶部的常量，想改直接改
 
 ### 完善
 
-- `work.py` 注册 `creat_image`，界面进度会显示「正在生成图片」
-- `tool_calling.json` 及其 `resources/` 模板同步为 **12 个工具**
-- `resources/setting.json` 模板加入 `image_api` 骨架
+- 界面从 `ChatInterface` 换成 `Chatbot + Textbox` 手动管理 —— 因为 Timer 需要往聊天框里追加消息
+- 系统提示词补充了 `creat_image` 和 `look_image` 的说明与注意事项
+- 设置向导的模型列表里，`agnes` 新增 `agnes-image-2.5-flash` 选项
+- `tool_calling.json` 及其 `resources/` 模板同步为 **13 个工具**
+- 打字机效果从 60 次刷新改成 30 次（每次 0.015 秒），感觉更利落
 
 ### 修复
 
-- 修复 `creat_image` 里 `response_format` 传了两遍的问题（参数一次 + `extra_body` 一次），现在只传一次
-- 修复设置向导里「无视觉模型 api」分支的变量未初始化问题（含选项文案与判断条件不一致，已改成用 `CHOOSE_IMAGE_API[0]` 判断）
-- 修复 `save_image_api_key` 在旧版 `setting.json` 上没有 `image_api` 键时会 `KeyError` 的问题
-- 修复向导汇总里下载文件夹拼接 `Path` 对象报错的问题
-- 修复视觉模型下拉列表错用了主模型服务商的问题
+- 自动发话的 `triggered` 标记发完一轮后不复位，导致只会主动发 1 次、永远不会走到自动关闭 —— 已修
+- `look_image` 之前只写进了工具说明书、没在 `work.py` 注册，模型调用会得到「未知工具」—— 已注册
+- 提示词里「关于识图工具」的名称误写成 `[creat_image]`，应为 `[look_image]` —— 已改
 
 ### 升级提示
 
-旧版本的 `setting.json` 里没有 `image_api` 这一块，程序会自动补上。想配置生图功能，需要重新跑一次设置向导（`had_setting` 为 `true` 时不会自动弹）：
+`tool_calling.json` 不在 zip 里，覆盖升级不会更新它。想让新工具生效，先删掉旧的再启动：
 
-- 把 `setting.json` 里的 `had_setting` 改成 `false`，再启动程序，就会重新弹向导
-- 或者直接用源码运行 `user_setting/user_setting_main.py`
+```powershell
+Remove-Item '你的目录\MyAgent\tool_calling.json'
+```
 
-不想用生图的话，向导里选「无视觉模型api_key」即可。
+然后重新跑一次设置向导（把 `setting.json` 的 `had_setting` 改成 `false` 再启动），才能选到新加的视觉模型。

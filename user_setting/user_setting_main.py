@@ -101,7 +101,7 @@ IMAGE_MODEL_LIST = {
     "baidu_qianfan": ["ernie-4.5-vl-424b-a47b", "ernie-4.0-turbo-vision-8k"],
     "volcengine_doubao": ["doubao-1.5-vision-pro-32k", "doubao-vision-pro-32k"],
     "tencent_hunyuan": ["hunyuan-vision", "hunyuan-turbos-vision"],
-    "agnes": ["agnes-2.5-pro-theta"],
+    "agnes": ["agnes-2.5-pro-theta", "agnes-image-2.5-flash"],
 }
 
 #===== 主窗口 =====

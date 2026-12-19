@@ -291,5 +291,28 @@
                 ]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "look_image",
+            "description": "查看并识别指定路径的图片内容，根据用户的 prompt 回答问题或描述图片。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "image_path": {
+                        "type": "string",
+                        "description": "图片的完整绝对路径，例如 C:\\Users\\User\\Downloads\\cat.png"
+                    },
+                    "prompt": {
+                        "type": "string",
+                        "description": "希望模型针对图片回答的问题或描述要求。不传则默认详细描述图片。"
+                    }
+                },
+                "required": [
+                    "image_path"
+                ]
+            }
+        }
     }
 ]
