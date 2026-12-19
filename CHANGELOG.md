@@ -1,41 +1,39 @@
 # 更新日志
 
-## v1.0.3 — 2026-12-18
+## v1.0.4 — 2026-12-19
 
-**工具更多了，底线也更硬了**
+**会画图了**
 
 ### 新增
 
-- **`find_path`** —— 把原来的 `find_file_path` 和 `find_dir_path` 合并成一个工具，查找逻辑重写：路径不完整时也能找、支持通配符、会跳过 `windows` / `program files` 这类目录，避免扫全盘卡死
-- **`run_powershell`** —— 执行 PowerShell 命令（15 秒超时，输出截断到 1500 字）。带危险关键词黑名单（`remove-item`、`format`、`shutdown`、`stop-process`、`set-executionpolicy` 等），命中就直接拒绝
-- **`creat_docker_env`** —— 把 AI 写的 Python 代码放进 Docker 沙箱跑：断网、只读根文件系统、512MB 内存、1 核 CPU、`--cap-drop ALL`、15 秒超时，跑完自动删容器
+- **生图工具 `creat_image`**：调用图像生成 API，按提示词画图并保存到指定路径
+  - 参数：`save_file_path`（保存的完整路径）、`prompt`（提示词）、`size`（尺寸，默认 `1024x1024`）
+  - 独立配置：可以在设置向导里单独填一个生图 API（厂商 / 模型 / key），和主对话模型分开
+  - key 存在系统凭据库的 `image_agent` → `image_api_key`，不写明文文件
+- **设置向导新增识图/生图 API 配置**：
+  - 先问「你有没有识图 api key」，选「无」就跳过后续问题
+  - 选「有」则依次选服务商（17 家，含 agnes）、模型、填 key
+  - `setting.json` 新增 `image_api` 配置块：`have_image_api` / `image_api_key_base_url` / `image_api_model`
 
-### 移除
+### 完善
 
-- `find_file_path`、`find_dir_path` —— 已被 `find_path` 取代
-
-### 安全
-
-- 安全提示词新增 `run_powershell` 使用规范：用前先问用户、说明要干什么和潜在危险；只允许无副作用的查询命令；黑名单只在高权限下可以放行
-- 新增 Docker 隔离规范：未知或危险的代码必须用 `creat_docker_env` 放进沙箱，不许用 `run_powershell` 直接跑
-
-### 变更
-
-- 记忆上限 `MAX_MEMORY_LEN`：200 → 300（能多留几十轮对话）
-- `creat_file` 的 `encoding` 参数加了默认值 `utf-8`
-- 人设提示词：工作模式遇到有歧义的任务先问用户；聊天模式回答可以尽量长一些
-- 工作流提示词：路径不完整时用 `find_path` 查找；`run_file` 只跑系统文件，不是系统文件的用 `run_powershell`
+- `work.py` 注册 `creat_image`，界面进度会显示「正在生成图片」
+- `tool_calling.json` 及其 `resources/` 模板同步为 **12 个工具**
+- `resources/setting.json` 模板加入 `image_api` 骨架
 
 ### 修复
 
-- `resources/tool_calling.json` 模板之前停在 8 个工具，全新安装会拿到缺工具的表——已同步成 11 个
+- 修复 `creat_image` 里 `response_format` 传了两遍的问题（参数一次 + `extra_body` 一次），现在只传一次
+- 修复设置向导里「无识图 api」分支的变量未初始化问题
+- 修复 `save_image_api_key` 在旧版 `setting.json` 上没有 `image_api` 键时会 `KeyError` 的问题
+- 修复向导汇总里下载文件夹拼接 `Path` 对象报错的问题
+- 修复识图模型下拉列表错用了主模型服务商的问题
 
 ### 升级提示
 
-`tool_calling.json` 是运行时文件，**不在 zip 里**。你本地已经有一份的话，覆盖升级不会更新它。想让新工具生效，先删掉它再启动：
+旧版本的 `setting.json` 里没有 `image_api` 这一块，程序会自动补上。想配置生图功能，需要重新跑一次设置向导（`had_setting` 为 `true` 时不会自动弹）：
 
-```powershell
-Remove-Item '你的目录\MyAgent\tool_calling.json'
-```
+- 把 `setting.json` 里的 `had_setting` 改成 `false`，再启动程序，就会重新弹向导
+- 或者直接用源码运行 `user_setting/user_setting_main.py`
 
-另外 `find_file_path` / `find_dir_path` 已经删了，旧配置里如果还写着它们，会被当成未知工具。
+不想用生图的话，向导里选「无识图 api key」即可。

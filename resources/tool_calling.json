@@ -262,5 +262,34 @@
                 ]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "creat_image",
+            "description": "根据提示词生成图片并保存到指定路径。使用之前先提示用户等的时间可能较久,最多两分钟(如果失败了有第二次,则上限为4分钟),此工具是通过调用生图api来实现,对于部分模型有额度限制",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "save_file_path": {
+                        "type": "string",
+                        "description": "图片保存的完整绝对路径，例如 C:\\Users\\User\\Downloads\\cat.png"
+                    },
+                    "prompt": {
+                        "type": "string",
+                        "description": "生成图片的详细提示词。"
+                    },
+                    "size": {
+                        "type": "string",
+                        "description": "图片尺寸，默认 1024x1024。常见可选值如 512x512、1024x1024、1024x1792、1792x1024。总之就是[number]x[number]"
+                    }
+                },
+                "required": [
+                    "save_file_path",
+                    "prompt",
+                    "size"
+                ]
+            }
+        }
     }
 ]

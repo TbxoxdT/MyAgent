@@ -6,5 +6,10 @@
     "agent_power": null,
     "location": null,
     "temperature": 0.7,
-    "utc_offset": null
+    "utc_offset": null,
+    "image_api": {
+        "image_api_model": null,
+        "image_api_key_base_url": null,
+        "have_image_api": false
+    }
 }

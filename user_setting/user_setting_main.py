@@ -24,12 +24,14 @@ PROMPT_FILE = get_data_path("total_system_prompt.json")  # 提示词（人设存
 #===== 导入项目里的模块 =====
 from user_setting.save_api_key import save_user_api_key_to_system
 from user_setting.save_what_ai import api_base_url
+from user_setting.save_image_api_key import image_api_base_url
 from user_setting.save_what_ai import save_api_name_in_setting_file
 from user_setting.save_model import save_model_in_setting_file
 from user_setting.save_personality import save_personality_in_setting_file
 from user_setting.save_agent_able import save_able_in_setting_file
 from user_setting.save_agent_power import save_power_in_setting_file
 from user_setting.save_system_power import save_system_power_in_setting_file
+from user_setting.save_image_api_key import save_image_api_key
 from function.get_location import get_utc_offset
 from system_prompt.system_prompt_main import set_system_prompt
 
@@ -40,8 +42,12 @@ WINDOW_HEIGHT = 380
 DEFAULT_API_NAME = "deepseek"
 DEFAULT_MODEL = "deepseek-chat"
 DEFAULT_PERSONALITY = "你是一个严谨可靠的中文助手，回答简洁，不确定的地方直接说明。"
+DEFAULT_NONE_IMAGE_API_KEY = "无识图api_key"
+DEFAULT_IMAGE_API_NAME = "agnes"
+DEFAULT_IMAGE_MODEL = "agnes-image-2.5-flash"
 
 PERSON_LIST = ["默认", "自定义"]
+CHOOSE_IMAGE_API = ["无识图api_key", "有识图api_key,并填写"]
 AGENT_POWER_LIST = ["高权限", "普通权限", "低权限"]
 AGENT_ABLE_LIST = ["工作", "聊天"]
 
@@ -71,6 +77,31 @@ MODEL_LIST = {
     "baidu_qianfan": ["ernie-4.0-8k"],
     "volcengine_doubao": ["doubao-pro-32k"],
     "tencent_hunyuan": ["hunyuan-pro"],
+}
+
+# 生图识图api的一些模型厂商及api模型
+IMAGE_MODEL_LIST = {
+    "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o3", "o4-mini"],
+    "anthropic": ["claude-sonnet-4-20250514", "claude-opus-4-20250514",
+                  "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"],
+    "google_gemini": ["gemini-2.5-pro", "gemini-2.5-flash"],
+    "mistral": ["pixtral-large-latest", "pixtral-12b-2409"],
+    "xai_grok": ["grok-2-vision-1212", "grok-4"],
+    "groq": ["meta-llama/llama-4-scout-17b-16e-instruct",
+             "meta-llama/llama-4-maverick-17b-128e-instruct"],
+    "moonshot_kimi": ["moonshot-v1-8k-vision-preview",
+                      "moonshot-v1-32k-vision-preview", "kimi-latest"],
+    "zhipu_glm": ["glm-4v-plus", "glm-4v", "glm-4v-flash"],
+    "qwen_dashscope": ["qwen-vl-max", "qwen-vl-plus",
+                       "qwen2.5-vl-72b-instruct", "qwen-vl-max-latest"],
+    "baichuan": ["Baichuan-Omni-1.5"], 
+    "yi_lingyiwanwu": ["yi-vision", "yi-vision-v2"],
+    "minimax": ["MiniMax-VL-01"],
+    "stepfun": ["step-1v-8k", "step-1o-vision-32k"],
+    "baidu_qianfan": ["ernie-4.5-vl-424b-a47b", "ernie-4.0-turbo-vision-8k"],
+    "volcengine_doubao": ["doubao-1.5-vision-pro-32k", "doubao-vision-pro-32k"],
+    "tencent_hunyuan": ["hunyuan-vision", "hunyuan-turbos-vision"],
+    "agnes": ["agnes-2.5-pro-theta"],
 }
 
 #===== 主窗口 =====
@@ -125,7 +156,7 @@ def open_dialog(title):
 def add_tip(tip):
     """把问题写在窗口左上角, 太长会自动折行"""
     tkinter.Label(current_window, text=tip, justify="left", anchor="nw",
-                  wraplength=WINDOW_WIDTH - 60).pack(padx=30, pady=(30, 22), fill="x")
+        wraplength=WINDOW_WIDTH - 60).pack(padx=30, pady=(30, 22), fill="x")
 
 
 def add_buttons(ok_text="确定", cancel_text="取消"):
@@ -217,7 +248,7 @@ def choose(title, tip, options, default_index=0):
     current_widget = tkinter.IntVar(value=default_index)
     for i in range(len(options)):
         tkinter.Radiobutton(win, text=options[i], variable=current_widget,
-                            value=i, anchor="w").pack(padx=30, pady=2, fill="x")
+            value=i, anchor="w").pack(padx=30, pady=2, fill="x")
     add_buttons()
     win.wait_window()
     if dialog_result is None:
@@ -237,11 +268,10 @@ def ask_yes_no(title, tip):
 
 
 #===== 主函数 =====
-
 def user_setting():
     """按顺序问一遍，问完存文件"""
 
-    show_message("开始设置", "[*] 第一次使用，先带你设置一遍")
+    show_message("开始设置", "[*] 第一次使用，先设置一遍\n\n本agent已提供识图接口，填入api key即可使用")
 
     # 以前存过设置的话，把旧值当默认值，省得每次都从零填
     # old 是 json 读出来的字典, 里面可能是文字也可能是空值, 所以标成 Any
@@ -265,7 +295,7 @@ def user_setting():
     seller_list.remove("deepseek")
     seller_list.insert(0, "deepseek")     # deepseek 放第一个, 直接点确定就是它
     seller = ask_dropdown(title="选择服务商", tip="[+] 用哪家的模型？",
-                          options=seller_list, default=DEFAULT_API_NAME)
+        options=seller_list, default=DEFAULT_API_NAME)
     if seller is None:
         return False
 
@@ -284,7 +314,7 @@ def user_setting():
 
     # ---------- 3. api_key ----------
     api_key = ask_text(title="api_key", tip="[+] 填你的 api_key（输入时会显示成星号）",
-                       need_length=20, secret=True)
+        need_length=20, secret=True)
     if api_key is None:
         return False
 
@@ -298,8 +328,8 @@ def user_setting():
         personality = DEFAULT_PERSONALITY
     else:
         personality = ask_text_area(title="写人设",
-                                    tip="[+] 你希望它是个什么样的助手？（能写多段，右边可以拉动）",
-                                    default=old.get("personality") or "")
+            tip="[+] 你希望它是个什么样的助手？（能写多段，右边可以拉动）",
+            default=old.get("personality") or "")
         if personality is None:
             return False
 
@@ -324,7 +354,56 @@ def user_setting():
     if able is None:
         return False
 
-    # ---------- 7. 让用户看一眼再决定 ----------
+    # ---------- 7. 识图api_key -----------
+    # choose_image_api_key = choose(title="识图 api key", tip="[+] 你有识图api key吗",
+    #     options=IMAGE_API_KEY)
+    # if choose_image_api_key is None:
+    #     return False
+    # # 识别选项,有和无,这里只判断有的情况,
+    # if choose_image_api_key == PERSON_LIST[1]:
+    #     image_api_key = DEFAULT_NONE_IMAGE_API_KEY
+    # else:
+    #     image_api_key = ask_text(title="input_api_key", tip="[+] 填你的识图api_key（输入时会显示成星号）",
+    #         need_length=20, secret=True)
+    #     if image_api_key is None:
+    #         return False
+    choose_bool = 0
+    have_image_api = choose(title="识图 api key", tip="[+] 你有识图api key吗",
+        options=CHOOSE_IMAGE_API,default_index=choose_bool)
+    if have_image_api != "无识图api_key":
+        have_image_model = True
+        # 选识图api厂商
+        image_seller_list = list(image_api_base_url.keys())
+        image_seller_list.remove("agnes")
+        image_seller_list.insert(0, "agnes")
+        image_api_seller = ask_dropdown(title="选择识图模型服务商", tip="[+] 用什么模型？",
+            options=image_seller_list, default=DEFAULT_IMAGE_API_NAME)
+        if image_api_seller is None:
+            return False
+        # 选识图模型
+        image_model_list = IMAGE_MODEL_LIST.get(image_api_seller)
+        if not image_model_list:
+            image_model_list = [DEFAULT_IMAGE_MODEL]
+        default_image_model = image_model_list[0]
+        if old.get("model") in image_model_list:
+            default_image_model = old.get("model")
+
+        image_model_name = ask_dropdown(title="选择识图模型", tip="[+] " + image_api_seller + " 使用哪个模型？",
+            options=image_model_list, default=default_image_model)
+        if image_model_name is None:
+            return False
+        # 填写api_key
+        image_api_key = ask_text(title="input_api_key", tip="[+] 填你的识图api_key（输入时会显示成星号）",
+            need_length=20, secret=True)
+        if image_api_key is None:
+            return False
+    else:
+        have_image_model = False
+        image_model_name = None
+        image_api_seller = None
+        image_api_key = None
+
+    # ---------- 8. 让用户看一眼再决定 ----------
     info = "[+] 确认一下，之后都能在 setting.json 里改：\n\n"
     info = info + "服务商：" + seller + "\n"
     info = info + "模型：" + model + "\n"
@@ -332,32 +411,35 @@ def user_setting():
     info = info + "人设：" + personality[:20].replace("\n", " ") + "\n"
     info = info + "权限：" + power + "\n"
     info = info + "用途：" + able + "\n"
-    info = info + "下载文件夹：" + location + "（先用默认值）\n"
-    info = info + "时区：" + utc_offset
+    info = info + "下载文件夹：" + location + "\n"
+    info = info + "时区：" + utc_offset + "\n"
+    if image_model_name is None:
+        info = info + "识图模型" + "无" + "\n"
+    else:
+        info = info + "识图模型" + image_model_name + "\n"
 
     if not ask_yes_no(title="确认设置", tip=info):
         return False
 
-    # ---------- 8. 保存 ----------
+    # ---------- 9. 保存 ----------
     save_user_api_key_to_system(func_name="user_setting", user_api_key=api_key)
     save_api_name_in_setting_file(func_name="user_setting", setting_file_path=SETTING_FILE, api_name=seller)
     save_model_in_setting_file(func_name="user_setting", setting_file_path=SETTING_FILE, model=model)
-    save_personality_in_setting_file(func_name="user_setting",
-                                     system_prompt_file_path=PROMPT_FILE,
-                                     personality_text=personality)
+    save_personality_in_setting_file(func_name="user_setting",system_prompt_file_path=PROMPT_FILE,personality_text=personality)
     save_able_in_setting_file(func_name="user_setting", setting_file_path=SETTING_FILE, able=able)
     save_power_in_setting_file(func_name="user_setting", setting_file_path=SETTING_FILE, power=power)
-    save_system_power_in_setting_file(func_name="user_setting", setting_file_path=SETTING_FILE,
-                                      location=location)
+    save_system_power_in_setting_file(func_name="user_setting", setting_file_path=SETTING_FILE,location=location)
+    save_image_api_key(func_name="user_setting", user_image_api_key=image_api_key, image_api_name=image_api_seller, image_api_model=image_model_name,setting_file_path=SETTING_FILE,have_image_model=have_image_model)
 
-    # ---------- 9. 把三段系统提示词拼起来 ----------
+    # ---------- 10. 把三段系统提示词拼起来 ----------
     # 必须放在上面存完 人设/权限/用途 之后:
     #   它要读 setting.json 里的 agent_power / agent_able,
     #   还要读 total_system_prompt.json 里的人设,
     #   然后把"安全提示词"和"工作流程"一起写进 total_system_prompt.json
     set_system_prompt(func_name="user_setting",
-                      system_prompt_file_path=PROMPT_FILE,
-                      setting_file_path=SETTING_FILE)
+        system_prompt_file_path=PROMPT_FILE,
+        setting_file_path=SETTING_FILE
+    )
 
     # 检查一下是不是真写进去了(这个函数把错误吞在内部, 只能自己看结果)
     with open(PROMPT_FILE, "r", encoding="utf-8") as f:
@@ -366,7 +448,7 @@ def user_setting():
         show_message("提示词没生成", "[!] 系统提示词没拼好, 请看一下控制台里的报错")
         return False
 
-    # ---------- 10. 记下"已经设置过了" ----------
+    # ---------- 11. 记下"已经设置过了" ----------
     with open(SETTING_FILE, "r", encoding="utf-8") as f:
         data = json.load(f)
 
@@ -376,7 +458,7 @@ def user_setting():
     with open(SETTING_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
 
-    show_message("完成", "[*] 设置好了，关掉再重新开一次程序就行")
+    show_message("完成", "[*] 设置完毕,请按确认已重启")
     return True
 
 
