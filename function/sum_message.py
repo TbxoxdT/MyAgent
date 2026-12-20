@@ -75,6 +75,18 @@ def requests_total_message(message, system_prompt_file_path, memory_file_path, t
         if not memory_real_msg or memory_real_msg[-1].get("content") != message:
              total_msg.append({"role": "user", "content": message})
 
+        # ================= 关键：给模型补一条格式提醒 =================
+        # 原因: 记忆里如果全是"不回 <thinking>"的旧回复, 模型会学着省略思考过程(实测会一直丢).
+        # 在最后一条用户消息前插一条 system 提醒, 能把格式拉回来.
+        if "<thinking>" in end_system_prompt:
+            for i in range(len(total_msg) - 1, -1, -1):
+                if total_msg[i].get("role") == "user":
+                    total_msg.insert(i, {
+                        "role": "system",
+                        "content": "记住输出格式: 每条 assistant 回复都必须以 <thinking>...</thinking> 开头, 即使这一步只是调用工具."
+                    })
+                    break
+
         # 返回要发送的东西
         return total_msg, tool_call_json
         

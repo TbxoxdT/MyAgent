@@ -19,10 +19,13 @@ from function.sum_message import MAX_MEMORY_LEN
 
 # ===================== 可调配置 =====================
 
-# 聊天区高度（固定像素）。之前用 calc(100vh - 100px)，每次刷新时高度会跟着动，看着抖；
-# 现在固定成一个数：觉得没占满就调大，超出屏幕就调小，只改这一处
-CHAT_HEIGHT = 640
-CHAT_HEIGHT_CSS = str(CHAT_HEIGHT) + "px"
+# 聊天区高度 = 窗口高度减去 输入行 + 边距 大约占的 110px
+# 用 100vh 动态算: 换屏幕/缩放都不会出现整页滚动条, 也不会留大块空白
+CHAT_HEIGHT = "calc(100vh - 110px)"
+CHAT_HEIGHT_CSS = CHAT_HEIGHT
+
+# 左侧信息栏高度: 比原来长 25px 左右, 底边更靠下一点
+INFO_HEIGHT_CSS = "calc(100vh - 65px)"
 
 # 空闲多久后 AI 主动发话（秒）。测试时可改成 20~30 秒方便观察
 DEFAULT_IDLE_TIMEOUT = 120
@@ -47,7 +50,7 @@ PAGE_CSS = (
     ".gradio-container { max-width: 100% !important; }"
     # ---- 左栏信息框 ----
     ".info_box { display: flex; flex-direction: column; justify-content: space-between;"
-    " font-size: 13px; height: " + CHAT_HEIGHT_CSS + "; box-sizing: border-box;"
+    " font-size: 13px; height: " + INFO_HEIGHT_CSS + "; box-sizing: border-box;"
     " padding: 16px 14px; border-radius: 16px;"
     " background: rgba(12, 12, 42, 0.55) !important;"
     " border: 1px solid rgba(110, 150, 255, 0.40) !important;"
@@ -71,11 +74,6 @@ PAGE_CSS = (
     " border-color: #7ea6ff !important;"
     " box-shadow: 0 0 14px rgba(120, 150, 255, 0.45) !important; }"
     ".gradio-container textarea::placeholder { color: rgba(180, 195, 255, 0.55) !important; }"
-    # ---- 上传区 ----
-    ".gradio-container .file {"
-    " background: rgba(8, 10, 32, 0.55) !important;"
-    " border: 1px dashed rgba(110, 150, 255, 0.45) !important;"
-    " border-radius: 12px !important; }"
     # ---- 按钮 ----
     ".gradio-container button.primary {"
     " background: linear-gradient(135deg, #6a3df5, #2f7bff) !important;"
@@ -86,6 +84,10 @@ PAGE_CSS = (
     ".gradio-container button.secondary {"
     " background: rgba(40, 40, 90, 0.80) !important; color: #dfe6ff !important;"
     " border: 1px solid rgba(110, 150, 255, 0.40) !important; }"
+    # 上传按钮: 收成一个小图标按钮
+    ".upload_btn, .upload_btn button {"
+    " padding: 4px 8px !important; min-width: 0 !important; min-height: 0 !important;"
+    " font-size: 15px !important; line-height: 1 !important; }"
     # ---- 滚动条 ----
     ".gradio-container ::-webkit-scrollbar { width: 8px; height: 8px; }"
     ".gradio-container ::-webkit-scrollbar-thumb {"
@@ -121,6 +123,7 @@ SPACE_THEME = themes.Base(
     body_text_color_dark="#e6ecff",
     body_text_color_subdued="#9aa5d6",
     body_text_color_subdued_dark="#9aa5d6",
+    layout_gap="8px",
     block_background_fill="rgba(15, 14, 46, 0.72)",
     block_background_fill_dark="rgba(15, 14, 46, 0.72)",
     block_border_color="rgba(110, 150, 255, 0.42)",
@@ -532,22 +535,26 @@ def GUI(func_name, api_key, base_url, model, system_prompt_file_path, memory_fil
                         reasoning_tags=[("<thinking>", "</thinking>")]
                     )
 
-                    # 上传文件：文件会传到本机，提交时把路径/权限一起发给模型
-                    upload_box = gradio.File(
-                        label="上传文件（可多选）",
-                        file_count="multiple",
-                        type="filepath",
-                        height=100
-                    )
+                    # 上传文件：点按钮选文件，提交时把路径/权限一起发给模型
+                    with gradio.Row():
+                        upload_box = gradio.UploadButton(
+                            label="📎",
+                            file_count="multiple",
+                            type="filepath",
+                            size="sm",
+                            scale=0,
+                            min_width=56,
+                            elem_classes="upload_btn"
+                        )
 
-                    # 输入框。注意：这里没用 ChatInterface，
-                    # 因为 ChatInterface 内部管理 history，外部 Timer 无法直接往里追加消息。
-                    # 用 Chatbot + Textbox 手动管理，Timer 才能主动发话。
-                    msg_input = gradio.Textbox(
-                        show_label=False,
-                        placeholder="输入消息后回车…",
-                        submit_btn=True
-                    )
+                        # 输入框。注意：这里没用 ChatInterface，
+                        # 因为 ChatInterface 内部管理 history，外部 Timer 无法直接往里追加消息。
+                        # 用 Chatbot + Textbox 手动管理，Timer 才能主动发话。
+                        msg_input = gradio.Textbox(
+                            show_label=False,
+                            placeholder="输入消息后回车…",
+                            submit_btn=True
+                        )
 
                     # 用户提交消息
                     msg_input.submit(

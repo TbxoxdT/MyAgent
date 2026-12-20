@@ -14,7 +14,7 @@ use_tool_step = 0
 wait_loop = 0
 
 #===== global constant =====
-MAX_USE_TOOL_STEP = 5
+MAX_USE_TOOL_STEP = 15
 MAX_WAIT_LOOP = 5
 INSULATION_CMD = {"INSULATION_CMD": "以此条信息至结束提示为一轮对话"}
 INSULATION_CMD_END = {"INSULATION_CMD_END": "一轮结束"}
