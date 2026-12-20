@@ -271,7 +271,14 @@ def ask_yes_no(title, tip):
 def user_setting():
     """按顺序问一遍，问完存文件"""
 
-    show_message("开始设置", "[*] 第一次使用，先设置一遍\n\n本agent已提供视觉模型接口，填入api key即可使用")
+    show_message_text = """
+            [*] 第一次使用，先设置一遍\n\n
+            本agent已提供视觉模型接口，填入api key即可使用\n
+            其他的,本次设置会要求提供api_key，请先准备或复制好\n\n
+            关于自动聊天的设置,本次不予以设置(给默认值),之后可前往设置文件进行修改\n
+            注意,识图模型与生图模型可能并不兼容,如有需要可前往设置
+        """
+    show_message("初始设置",show_message_text)
 
     # 以前存过设置的话，把旧值当默认值，省得每次都从零填
     # old 是 json 读出来的字典, 里面可能是文字也可能是空值, 所以标成 Any

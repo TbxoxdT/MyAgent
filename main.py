@@ -82,7 +82,8 @@ def main():
         model=model,
         system_prompt_file_path=SYSTEM_PROMPT_FILE_PATH,
         memory_file_path=MAIN_MEMORY_FILE_PATH,
-        tool_call_file_path=TOOL_CALL_JSON_FILE_PATH
+        tool_call_file_path=TOOL_CALL_JSON_FILE_PATH,
+        setting_file_path=SETTING_FILE
     )
     return True
 

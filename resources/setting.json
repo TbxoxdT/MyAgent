@@ -11,5 +11,9 @@
         "image_api_model": null,
         "image_api_key_base_url": null,
         "have_image_api": false
+    },
+    "auto_chat": {
+        "wait_time": 120,
+        "max_chat_step": 3
     }
 }

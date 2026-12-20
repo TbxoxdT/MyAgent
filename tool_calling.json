@@ -314,5 +314,42 @@
                 ]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "take_screenshot",
+            "description": "截取当前屏幕并保存为图片。width 和 height 为 0 时截全屏；大于 0 时截指定区域。截完后可配合 look_image 查看图片内容。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "save_file_path": {
+                        "type": "string",
+                        "description": "截图保存的完整绝对路径。不传则自动保存到工作目录或 memory 目录。"
+                    },
+                    "left": {
+                        "type": "integer",
+                        "description": "截图区域左上角 x 坐标。截全屏时传 0 或不传。"
+                    },
+                    "top": {
+                        "type": "integer",
+                        "description": "截图区域左上角 y 坐标。截全屏时传 0 或不传。"
+                    },
+                    "width": {
+                        "type": "integer",
+                        "description": "截图区域宽度。截全屏时传 0 或不传。"
+                    },
+                    "height": {
+                        "type": "integer",
+                        "description": "截图区域高度。截全屏时传 0 或不传。"
+                    },
+                    "all_screens": {
+                        "type": "boolean",
+                        "description": "是否截取所有显示器，默认 true。只截主屏传 false。"
+                    }
+                },
+                "required": []
+            }
+        }
     }
 ]
