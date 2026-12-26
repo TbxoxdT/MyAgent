@@ -19,6 +19,9 @@ DEFAULT_FILES = {
     "total_system_prompt.json": "total_system_prompt.json",
     "tool_calling.json": "tool_calling.json",
     "memory/main_memory.json": "main_memory.json",
+    # 图标也给程序目录复制一份(做快捷方式 / 自己换图标时可以拿这个用)
+    "logo_photo.ico": "logo_photo.ico",
+    "logo_photo.jpg": "logo_photo.jpg",
 }
 
 

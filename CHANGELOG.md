@@ -27,6 +27,7 @@
 - `agent_function_main.py` / `function/work.py` 加了 `error_callback`（可选参数），工具或接口报错会进调用链的「报错」栏
 - `function/send_data.py` 加了 `stream_callback`（可选参数）
 - 图标：打包 exe 用 `logo_photo.ico`，网页标签页和顶栏用 logo
+- resources 出厂模板同步：`setting.json` 去掉 `location`（由程序写）；新增 `conversations/empty.json`（新对话记忆模板）；图标放进 resources，首次运行会把图标也复制到程序目录
 - 版本号 v1.1.0；README 更新
 
 ## v1.0.6 — 2026-12-20

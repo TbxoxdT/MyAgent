@@ -71,9 +71,20 @@ my_agent/
 ├── The_UI/                     网页版界面
 │   ├── UI_main.py              启动入口(起服务器 + 开浏览器)
 │   ├── web_server.py           后端(http.server + SSE 推送 + 空闲检测)
-│   └── web/                    前端: index.html / style.css / app.js / marked.min.js
+│   ├── workspace_store.py      工作区 / 对话(每个对话单独记忆)
+│   └── web/                    前端: index.html / style.css / app.js / marked.min.js / logo.png
+│
+├── resources/                  出厂模板(首次运行复制到程序目录)
+│   ├── setting.json            默认设置(不含 location，程序自己写)
+│   ├── total_system_prompt.json 提示词空壳
+│   ├── tool_calling.json       工具表
+│   ├── main_memory.json        空记忆(自检占位)
+│   ├── conversations/empty.json 新对话记忆模板
+│   └── logo_photo.ico / .jpg   图标
+│
 ├── memory/                     记忆
-│   ├── main_memory.json        对话记忆(带轮次标记)
+│   ├── main_memory.json        开机自检用的空占位(真正的对话记忆在 conversations/)
+│   ├── conversations/          每个对话一个 <对话id>.json
 │   ├── item_memory.md          临时思考(thinking 工具读写)
 │   └── forever_memory.md       长期记忆(预留)
 │

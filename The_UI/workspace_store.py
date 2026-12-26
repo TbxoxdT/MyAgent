@@ -23,6 +23,7 @@
 import json
 import re
 import shutil
+import sys
 import threading
 import time
 import uuid
@@ -99,6 +100,14 @@ class WorkspaceStore:
             return Path(path).resolve().relative_to(self.data_dir.resolve()).as_posix()
         except Exception:
             return str(path)
+
+    def _conversation_template_file(self):
+        """新对话记忆的出厂模板: resources/conversations/empty.json"""
+        if getattr(sys, "frozen", False):
+            base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)) / "resources"
+        else:
+            base = Path(__file__).resolve().parent.parent / "resources"
+        return base / "conversations" / "empty.json"
 
     def _move_memory_into_folder(self, conversation):
         """把对话的记忆文件放进 memory/conversations/<对话id>.json"""
@@ -312,7 +321,11 @@ class WorkspaceStore:
         target = self.conversations_dir / (conversation_id + ".json")
         try:
             self.conversations_dir.mkdir(parents=True, exist_ok=True)
-            target.write_text("[]", encoding="utf-8")
+            template = self._conversation_template_file()
+            if template.exists():
+                shutil.copyfile(template, target)
+            else:
+                target.write_text("[]", encoding="utf-8")
         except Exception:
             pass
         now = _now()
