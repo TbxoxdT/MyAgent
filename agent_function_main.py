@@ -19,8 +19,16 @@ MAX_WAIT_LOOP = 5
 INSULATION_CMD = {"INSULATION_CMD": "以此条信息至结束提示为一轮对话"}
 INSULATION_CMD_END = {"INSULATION_CMD_END": "一轮结束"}
 
-def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path, status_callback=None):
+def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path, status_callback=None, error_callback=None, stream_callback=None):
     func_name = "function_main"
+
+    def report_error(error_text):
+        if error_callback is not None:
+            try:
+                error_callback(str(error_text))
+            except Exception:
+                pass
+
     try:
         # 加轮首提示
         add_memory(
@@ -60,10 +68,12 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
             base_url=base_url,
             model=model,
             tool_call_msg=tool_call_json,
-            post_msg=total_msg
+            post_msg=total_msg,
+            stream_callback=stream_callback
         )
         
         if res is None:
+            report_error("API 请求失败，请检查网络或 Key。")
             return "API 请求失败，请检查网络或 Key。"
 
         # 直接进 work 循环，里面会自动判断是否需要使用工具
@@ -78,7 +88,9 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
             memory_file_path=memory_file_path,
             max_use_tool_step=MAX_USE_TOOL_STEP,
             use_step=use_tool_step,
-            status_callback=status_callback
+            status_callback=status_callback,
+            error_callback=error_callback,
+            stream_callback=stream_callback
         )
 
         # 加结尾提示
@@ -92,4 +104,5 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
 
     except Exception as e:
         error_text = show_error_msg(func_name=func_name, error_msg=e)
+        report_error(error_text)
         return error_text

@@ -17,9 +17,12 @@ user_setting/__pycache__/
 # 注意: 只忽略根目录的同名文件, 否则会把 resources/ 里的模板一起挡掉
 /setting.json
 /memory/main_memory.json
+/memory/chat_*.json
+/memory/conversations/
 /memory/item_memory.md
 /memory/screenshot_*.png
 /use_journal.txt
+/workspaces.json
 
 # ===== 打包产物 =====
 build/

@@ -83,7 +83,7 @@ def requests_total_message(message, system_prompt_file_path, memory_file_path, t
                 if total_msg[i].get("role") == "user":
                     total_msg.insert(i, {
                         "role": "system",
-                        "content": "记住输出格式: 每条 assistant 回复都必须以 <thinking>...</thinking> 开头, 即使这一步只是调用工具."
+                        "content": "记住输出格式: 每条 assistant 回复都必须以 <thinking>...</thinking> 开头, 而且整条回复里只写这一对标签(不要写第二对); 即使这一步只是调用工具."
                     })
                     break
 

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Small Agent</title>
+    <link rel="icon" type="image/png" href="/logo.png">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+    <!-- 顶栏: 标题 + 页面切换 -->
+    <header class="topbar">
+        <div class="brand"><img class="brand-logo" src="/logo.png" alt="">MyAgent</div>
+        <nav class="view-tabs">
+            <button class="view-tab active" data-view="chat">对话</button>
+            <button class="view-tab" data-view="logs">调用链</button>
+            <button class="view-tab" data-view="settings">设置</button>
+            <button class="view-tab" data-view="workspaces">新对话</button>
+        </nav>
+    </header>
+
+    <!-- 页 1: 对话 -->
+    <div class="view active" id="view-chat">
+        <div class="app">
+            <!-- 左栏: 信息栏 -->
+            <aside class="info_box">
+                <div class="info-cursor" id="info-cursor"></div>
+                <div class="info_top">
+                    <div class="subtitle">账户</div>
+                    <div class="info-line"><span class="label">模型：</span><span id="model">…</span></div>
+                    <div class="info-line"><span class="label">余额：</span><span id="balance">查询中…</span></div>
+                    <div class="info-line"><span class="label">记忆：</span><span id="memory">读取中…</span></div>
+                    <div class="info-line"><span class="label">上次消耗：</span><span id="cost">—</span></div>
+                </div>
+                <button id="refresh-btn" class="btn secondary">刷新余额</button>
+            </aside>
+
+            <!-- 右栏: 聊天区 -->
+            <main class="main">
+                <section id="chat" class="chat-box">
+                    <div id="chat-greeting" class="chat-greeting" hidden>
+                        <div id="greeting-main" class="greeting-main">你好</div>
+                        <div class="greeting-sub">有什么可以帮你的吗？</div>
+                    </div>
+                </section>
+
+                <div class="composer">
+                    <div id="upload-list" class="upload-list"></div>
+                    <div class="input-row">
+                        <button id="upload-btn" class="btn icon-btn" title="上传文件">📎</button>
+                        <input id="file-input" type="file" multiple hidden>
+                        <textarea id="msg-input" class="msg-input" rows="1" placeholder="输入消息后回车…"></textarea>
+                        <button id="send-btn" class="btn primary send-btn" title="发送 (Enter)">➤</button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- 页 2: 调用链(只记本次运行, 不保存) -->
+    <div class="view" id="view-logs">
+        <div class="log-panel">
+            <div class="log-head">
+                <h2>调用链</h2>
+                <div class="log-filters">
+                    <button class="log-filter active" data-kind="all">全部</button>
+                    <button class="log-filter" data-kind="think">思考</button>
+                    <button class="log-filter" data-kind="chat">对话</button>
+                    <button class="log-filter" data-kind="tool">工具</button>
+                    <button class="log-filter" data-kind="error">报错</button>
+                </div>
+                <span class="log-note">只显示本次运行，关闭界面后不保存</span>
+            </div>
+            <div class="log-list" id="log-list"></div>
+        </div>
+    </div>
+
+    <!-- 页 3: 设置(和 setting.json 的内容一样) -->
+    <div class="view" id="view-settings">
+        <aside class="settings-nav">
+            <button class="set-nav active" data-section="general">常规</button>
+            <button class="set-nav" data-section="agent">权限与用途</button>
+            <button class="set-nav" data-section="place">位置与温度</button>
+            <button class="set-nav" data-section="image">视觉模型</button>
+            <button class="set-nav" data-section="auto">自动发话</button>
+        </aside>
+
+        <section class="settings-main">
+            <div class="settings-head">
+                <h2 id="settings-title">常规</h2>
+                <div class="settings-actions">
+                    <span id="settings-msg" class="settings-msg"></span>
+                    <button id="settings-save" class="btn primary">保存</button>
+                </div>
+            </div>
+
+            <div class="set-section active" data-section="general">
+                <div class="set-row">
+                    <div><div class="set-label">模型</div><div class="set-desc">对话用的模型名，比如 deepseek-chat</div></div>
+                    <input id="set-model" class="set-input" type="text">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">接口地址</div><div class="set-desc">OpenAI 兼容的 base_url</div></div>
+                    <input id="set-base-url" class="set-input" type="text">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">API Key</div><div class="set-desc">存在系统凭据库里，不写进设置文件</div></div>
+                    <span id="set-api-key" class="set-static">…</span>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">是否已完成初始化</div><div class="set-desc">对应 setting.json 的 had_setting</div></div>
+                    <span id="set-had-setting" class="set-static">…</span>
+                </div>
+            </div>
+
+            <div class="set-section" data-section="agent">
+                <div class="set-row">
+                    <div><div class="set-label">用途</div><div class="set-desc">工作偏执行任务，聊天偏闲聊</div></div>
+                    <select id="set-able" class="set-input small">
+                        <option value="工作">工作</option>
+                        <option value="聊天">聊天</option>
+                    </select>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">权限</div><div class="set-desc">高 / 普通 / 低，会影响安全提示词</div></div>
+                    <select id="set-power" class="set-input small">
+                        <option value="高权限">高权限</option>
+                        <option value="普通权限">普通权限</option>
+                        <option value="低权限">低权限</option>
+                    </select>
+                </div>
+                <div class="set-tip">改「用途」或「权限」保存后，会立刻重新生成对应的系统提示词。</div>
+            </div>
+
+            <div class="set-section" data-section="place">
+                <div class="set-row">
+                    <div><div class="set-label">程序目录</div><div class="set-desc">固定为程序根目录（BASE_PATH），改了也没用，只显示</div></div>
+                    <span id="set-location" class="set-static">…</span>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">温度</div><div class="set-desc">0~2 之间，越大越发散</div></div>
+                    <input id="set-temperature" class="set-input small" type="number" step="0.1" min="0" max="2">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">时区</div><div class="set-desc">例如 UTC+8</div></div>
+                    <input id="set-utc-offset" class="set-input small" type="text">
+                </div>
+            </div>
+
+            <div class="set-section" data-section="image">
+                <div class="set-row">
+                    <div><div class="set-label">启用视觉模型</div><div class="set-desc">对应 have_image_api</div></div>
+                    <input id="set-have-image-api" type="checkbox">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">服务地址</div><div class="set-desc">image_api_key_base_url</div></div>
+                    <input id="set-image-base-url" class="set-input" type="text">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">模型名</div><div class="set-desc">image_api_model，例如 glm-4v-flash</div></div>
+                    <input id="set-image-model" class="set-input" type="text">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">视觉模型 API Key</div><div class="set-desc">存在系统凭据库里（image_agent）</div></div>
+                    <span id="set-image-key" class="set-static">…</span>
+                </div>
+            </div>
+
+            <div class="set-section" data-section="auto">
+                <div class="set-row">
+                    <div><div class="set-label">空闲等待（秒）</div><div class="set-desc">超过这个时间不说话，AI 会主动发话</div></div>
+                    <input id="set-auto-wait" class="set-input small" type="number" min="1" step="1">
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">最多主动发话次数</div><div class="set-desc">发满次数后再沉默同样时间就自动关闭</div></div>
+                    <input id="set-auto-max" class="set-input small" type="number" min="1" step="1">
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 页 4: 新对话(所有对话的标题按钮, 排成资源管理器缩略图那样的网格) -->
+    <div class="view" id="view-workspaces">
+        <div class="ws-panel">
+            <div class="ws-head">
+                <h2>新对话</h2>
+                <button id="ws-new-btn" class="btn secondary">＋ 新建对话</button>
+                <span id="ws-msg" class="settings-msg"></span>
+            </div>
+            <div id="ws-list" class="ws-list"></div>
+        </div>
+    </div>
+</div>
+
+<script src="/marked.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

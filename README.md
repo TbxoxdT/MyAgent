@@ -1,7 +1,7 @@
 # === encoding: utf-8 ===
 # === language and version: python 3.14.5 ===
 # === project name: my_agent ===
-# === version: v1.0.0 ===
+# === version: v1.1.0 ===
 
 # my_agent —— 一个自己搭的 AI Agent
 
@@ -17,7 +17,8 @@
 
 ## 一、现在能做什么
 
-- **图形界面**：Gradio 搭建，左侧信息栏（模型 / 余额 / 刷新），右侧对话区，铺满窗口
+- **图形界面**：网页版（HTML / CSS / JS，后端用 Python 标准库 http.server），顶栏切换「对话 / 调用链 / 设置 / 新对话」；左侧信息栏（模型 / 余额 / 记忆 / 上次消耗 / 刷新），右侧对话区，铺满窗口；调用链只记本次运行（思考 / 对话 / 工具 / 报错），关闭不保存
+- **新对话**：打开程序先看到按时间变的问候语 + 输入框（早上好 / 中午好 / 下午好 / 晚上好）；发第一条消息才建新对话，先点老对话就直接打开它。「新对话」页把全部对话的标题排成资源管理器那样的网格，当前对话白框选中；每个对话单独一个记忆文件，放在 `memory/conversations/<对话id>.json`（main_memory.json 只留空数组给开机自检）；目录记录在 workspaces.json；`location` 和默认工作区目录都固定为程序根目录（BASE_PATH，设置页只显示）；在新对话界面不会自动发话
 - **9 个真实工具**：建文件,删文件,读文件,写文件,上网取正文,记录思考过程,找路径,使用powershell,创建docker容器环境
 - **工具自动循环**：模型自己决定调哪个工具，最多连续 5 步，执行结果自动回填给模型
 - **跨对话记忆**：每轮对话落盘到 `memory/main_memory.json`，下次启动接着聊
@@ -76,7 +77,10 @@ my_agent/
 │   ├── user_setting_main.py    向导主流程(tkinter 循环弹窗)
 │   └── save_*.py               7 个模块, 各管一个设置项
 │
-├── The_UI/UI_main.py           Gradio 界面
+├── The_UI/                     网页版界面
+│   ├── UI_main.py              启动入口(起服务器 + 开浏览器)
+│   ├── web_server.py           后端(http.server + SSE 推送 + 空闲检测)
+│   └── web/                    前端: index.html / style.css / app.js / marked.min.js
 ├── memory/                     记忆
 │   ├── main_memory.json        对话记忆(带轮次标记)
 │   ├── item_memory.md          临时思考(thinking 工具读写)
@@ -97,12 +101,13 @@ my_agent/
 ### 依赖
 
 ```
-gradio        # 界面
 openai        # 调模型(OpenAI 兼容接口)
 requests      # 余额查询
 keyring       # 把 api_key 存进系统凭据库, 不写明文
 python-dotenv # 早期版本用来读 .env, 现在基本闲置
 ```
+
+界面不再依赖 gradio: 前端是 `The_UI/web/` 里的纯 HTML/CSS/JS，后端用标准库 `http.server`。
 
 ### 运行
 
@@ -133,7 +138,7 @@ D:\my_agent\.venv\Scripts\python.exe D:\my_agent\user_setting\user_setting_main.
 | 4 | 人设：默认 / 自己写 | `total_system_prompt.json` | `save_personality.py` |
 | 5 | 权限：高 / 普通 / 低 | `setting.json` → `agent_power` | `save_agent_power.py` |
 | 6 | 用途：工作 / 聊天 | `setting.json` → `agent_able` | `save_agent_able.py` |
-| — | 下载目录 + 时区（自动） | `location` / `utc_offset` | `save_system_power.py` |
+| — | 程序目录 + 时区（自动） | `location` / `utc_offset` | `save_system_power.py` |
 
 向导跑完还会顺手做两件事：把三段系统提示词拼好（`set_system_prompt`）、把 `had_setting` 置为 `true`。
 
@@ -274,7 +279,7 @@ MiniMax / Anthropic 有查询接口，但都要 **Admin Key**（另一种密钥�
   （否则打包成 exe 之后会指到临时目录，用户的配置就"丢"了）
 - **导入**：项目内部一律绝对导入 `from function.xxx import yyy`，文件顶部三行把
   根目录加进 `sys.path`，这样每个文件单独运行也不会报 `ModuleNotFoundError`
-- **弹窗**：界面之外统一 tkinter，界面之内用 Gradio
+- **弹窗**：界面之外统一 tkinter，界面之内用网页（HTML/CSS/JS）
 
 ---
 
@@ -284,8 +289,8 @@ MiniMax / Anthropic 有查询接口，但都要 **Admin Key**（另一种密钥�
 
 - 记忆截断策略还比较粗：超过 200 条时只保留"最后一轮"，理想做法是保留最近 N 轮 + 一条总结
 - 权限没有代码级拦截，只靠提示词（见第九节）
-- `location`（下载目录）存下来了，但还没有任何代码按它做路径校验
-- 并发不安全：Gradio 同时来两个请求时，两边都会读改写记忆文件，后写的会覆盖先写的
+- `location` 固定为程序根目录（`get_app_dir()`，即 BASE_PATH）：`find_path` 和截图默认从这里找；没有按它做路径校验
+- 并发：模型调用有锁串行化（一次只跑一个，同时发多条会排队），记忆文件不会被同时改写
 - 桌面快捷方式、安装包还没做
 
 **代码层面**

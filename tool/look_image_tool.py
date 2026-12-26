@@ -80,7 +80,7 @@ def look_image(image_path: str, prompt: str = "请详细描述这张图片的内
                 }
             ],
             temperature=0.2,
-            max_tokens=2000
+            max_tokens=1024
         )
 
         # 兼容 SDK 对象和部分网关返回的 dict

@@ -67,8 +67,16 @@ def build_status_text(tool_name, args):
 
 
 def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, memory_file_path,
-         max_use_tool_step, use_step, status_callback=None):
+         max_use_tool_step, use_step, status_callback=None, error_callback=None, stream_callback=None):
     func_name = "work"
+
+    def report_error(error_text):
+        if error_callback is not None:
+            try:
+                error_callback(str(error_text))
+            except Exception:
+                pass
+
     tools_map = {
         "thinking": thinking,
         "find_path": find_path,
@@ -91,6 +99,7 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
         
         # 1. 检查当前 res 里有没有工具调用
         if res is None:
+            report_error("API 请求失败，请检查网络或 Key。")
             return "API 请求失败，请检查网络或 Key。"
         res_json = res
         answer_message = res_json["choices"][0]["message"]
@@ -138,6 +147,12 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
                     result_msg = f"工具 {tool_name} 执行失败，原因：{e}"
             else:
                 result_msg = f"未知工具：{tool_name}"
+
+            # 工具执行出错的话也报给界面(调用链的"报错"那一栏)
+            result_text = str(result_msg)
+            if "[!]" in result_text or "执行失败" in result_text \
+                    or "执行出错" in result_text or result_text.startswith("未知工具"):
+                report_error(result_text)
                 
             # 4. 把工具的执行结果塞回上下文
             tool_msg = {
@@ -160,7 +175,8 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
             base_url=base_url,
             model=model,
             tool_call_msg=tool_call_json,
-            post_msg=total_msg
+            post_msg=total_msg,
+            stream_callback=stream_callback
         )
         
     # 到上限了, 最后一轮别直接丢: 能返回的话把最后的话也给用户
@@ -176,4 +192,5 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
                 }
             )
         return last_message.get("content") or "达到最大工具调用次数，任务被迫终止。"
+    report_error("达到最大工具调用次数，任务被迫终止。")
     return "达到最大工具调用次数，任务被迫终止。"

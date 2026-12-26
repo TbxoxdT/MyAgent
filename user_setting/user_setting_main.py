@@ -290,12 +290,9 @@ def user_setting():
     # 当前时区, 存进 setting.json, 以后可以让模型知道用户在哪
     utc_offset = get_utc_offset()
 
-    # 下载文件夹这一步暂时不弹窗(等做安装包时再让用户选), 先用默认值写上,
-    # 免得 setting.json 里的 location 一直是空的
-    default_location = Path.home() / "Downloads"
-    if not default_location.exists():
-        default_location = Path.home()
-    location = str(default_location)
+    # 这个目录不弹窗问用户: 固定用程序自己的根目录(BASE_DIR / BASE_PATH)
+    # 模型找文件、截图默认都从这里开始
+    location = str(BASE_DIR)
 
     # ---------- 1. 先选服务商 ----------
     seller_list = list(api_base_url.keys())
@@ -419,7 +416,7 @@ def user_setting():
     info = info + "人设：" + personality[:20].replace("\n", " ") + "\n"
     info = info + "权限：" + power + "\n"
     info = info + "用途：" + able + "\n"
-    info = info + "下载文件夹：" + location + "\n"
+    info = info + "程序目录：" + location + "\n"
     info = info + "时区：" + utc_offset + "\n"
     if image_model_name is None:
         info = info + "视觉模型" + "无" + "\n"
