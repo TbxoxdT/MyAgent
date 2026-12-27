@@ -51,28 +51,38 @@ def requests_total_message(message, system_prompt_file_path, memory_file_path, t
             history_memory.pop(0)
 
         # ================= 核心处理逻辑：后过滤 =================
-        memory_real_msg = []
+        # 记忆分"对话记忆"和"工具记忆"两部分(都还在同一个记忆文件里存着):
+        #   对话记忆 = user 和 assistant 的正文        -> 发给模型
+        #   工具记忆 = 工具调用(assistant.tool_calls)
+        #              和工具结果(role=tool)           -> 只存着不发送, 省 token
+        conversation_memory = []
         for memory_element in history_memory:
             # 过滤掉隔离标记
-            if memory_element != insulation_cmd and memory_element != insulation_cmd_end:
-                memory_real_msg.append(memory_element)
+            if memory_element == insulation_cmd or memory_element == insulation_cmd_end:
+                continue
+            # 工具记忆(工具调用 / 工具结果)不发给模型
+            if memory_element.get("role") == "tool":
+                continue
+            if memory_element.get("tool_calls"):
+                continue
+            conversation_memory.append(memory_element)
 
         # 3. 获取工具说明的特定json
         with open(tool_call_file_path, "r", encoding="utf-8") as f:
             tool_call_json = json.load(f)
 
-        # 4. 将系统提示词、截断过滤后的历史记忆汇总
+        # 4. 将系统提示词、截断过滤后的对话记忆汇总
         total_msg.append({"role": "system", "content": end_system_prompt})
-        total_msg.extend(memory_real_msg)
+        total_msg.extend(conversation_memory)
         
         # ================= 关键：处理当前用户的输入 =================
         # 【注意】如果你在 function_main 里已经调用 add_memory 把 message 存进文件了，
-        # 那么上面读出来的 memory_real_msg 已经包含了这句话，这里就不需要再 append。
+        # 那么上面读出来的 conversation_memory 已经包含了这句话，这里就不需要再 append。
         # 如果你没存，那就必须在这里拼进去：
         # total_msg.append({"role": "user", "content": message}) 
         
-        # 为了保险起见，如果你发现 memory_real_msg 最后一条不是当前用户的话，补一下：
-        if not memory_real_msg or memory_real_msg[-1].get("content") != message:
+        # 为了保险起见，如果你发现 conversation_memory 最后一条不是当前用户的话，补一下：
+        if not conversation_memory or conversation_memory[-1].get("content") != message:
              total_msg.append({"role": "user", "content": message})
 
         # ================= 关键：给模型补一条格式提醒 =================

@@ -23,6 +23,7 @@ user_setting/__pycache__/
 /memory/screenshot_*.png
 /use_journal.txt
 /workspaces.json
+/background/
 
 # ===== 打包产物 =====
 build/

@@ -11,7 +11,14 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from function.show_error import show_error_msg
+from function.boot_video import wait_until_ready
 from The_UI.web_server import WebApp, UIServer, UIHandler
+
+
+def _open_browser(url):
+    """等开机视频窗口出来之后再打开主界面(视频没装/没播就直接开)"""
+    wait_until_ready()
+    webbrowser.open(url)
 
 
 def GUI(func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path, setting_file_path):
@@ -32,8 +39,9 @@ def GUI(func_name, api_key, base_url, model, system_prompt_file_path, memory_fil
         port = server.server_address[1]
         url = "http://127.0.0.1:%d/" % port
         print("[*] 界面地址: " + url, flush=True)
-        # 等一会儿再开浏览器(确保服务器已经进入监听状态)
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
+        # 等一会儿再开浏览器(确保服务器已经进入监听状态);
+        # 同时等开机视频窗口先出来, 保证 视频 → 主界面 的启动顺序
+        threading.Timer(0.3, lambda: _open_browser(url)).start()
         server.serve_forever()
     except Exception as e:
         show_error_msg(func_name=func_name, error_msg=e)

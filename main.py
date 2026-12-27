@@ -26,6 +26,7 @@ TOOL_CALL_JSON_FILE_PATH = get_data_path("tool_calling.json")
 from function.show_error import show_error_msg
 from function.get_api_key import get_user_api_key
 from function.power_on_self_test import self_test
+from function.boot_video import start_boot_video
 from function.popup_window import show_text
 from function.write_use_journal import power_up_journal
 
@@ -46,6 +47,10 @@ def main():
     )
     if not power_up_status:
         return False
+
+    # 自检完成: 后台开个线程全屏播开机视频(强制置顶, 按 ESC 退出),
+    # 不阻塞后面的启动, 下面的界面照常加载
+    start_boot_video()
 
     # 获取 API Key
     api_key = get_user_api_key(func_name=func_name)

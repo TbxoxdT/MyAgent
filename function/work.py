@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
@@ -23,8 +24,7 @@ from tool.look_image_tool import look_image
 from tool.get_desktop import take_screenshot
 
 # 工具名 -> 界面上显示的"正在干什么"
-TOOL_STATUS_TEXT = {
-    "thinking": "正在整理思路",
+TOOL_STATUS_TEXT = {    "thinking": "正在整理思路",
     "creat_file": "正在创建文件",
     "write_file": "正在写入文件",
     "read_file": "正在读取文件",
@@ -66,6 +66,14 @@ def build_status_text(tool_name, args):
     return base
 
 
+THINKING_TAG_RE = re.compile(r"<thinking>.*?</thinking>", re.S)
+
+
+def collect_thinking(content):
+    """把一条回复里的 <thinking>...</thinking> 段原样取出来"""
+    return THINKING_TAG_RE.findall(content or "")
+
+
 def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, memory_file_path,
          max_use_tool_step, use_step, status_callback=None, error_callback=None, stream_callback=None):
     func_name = "work"
@@ -94,6 +102,7 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
         "take_screenshot": take_screenshot
     }
 
+    thinking_history = []          # 工具调用过程中各段的思考, 最后一起给界面显示
     while use_step < max_use_tool_step:
         use_step += 1
         
@@ -112,9 +121,11 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
                 memory_file_path=memory_file_path, 
                 add_memory_msg={"role": "assistant", "content": final_content}
             )
-            return final_content
+            # 把前面几轮的思考接回最终回复前面, 不然界面只看得到最后一段思考
+            return "".join(thinking_history) + final_content
             
         # 2. 有工具调用，先把 AI 的思考/调用请求存入总上下文
+        thinking_history.extend(collect_thinking(answer_message.get("content")))
         # 只留 API 认识的三个字段: model_dump 里还带着 refusal / annotations 之类,
         # 原样塞回 messages, 个别兼容接口会直接拒掉
         clean_message = {
@@ -191,6 +202,6 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
                     "role": last_message["role"],"content": last_message.get("content")
                 }
             )
-        return last_message.get("content") or "达到最大工具调用次数，任务被迫终止。"
+        return "".join(thinking_history) + (last_message.get("content") or "达到最大工具调用次数，任务被迫终止。")
     report_error("达到最大工具调用次数，任务被迫终止。")
     return "达到最大工具调用次数，任务被迫终止。"

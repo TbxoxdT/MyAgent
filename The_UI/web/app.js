@@ -9,7 +9,6 @@ const chatEl = document.getElementById("chat");
 const msgInput = document.getElementById("msg-input");
 const sendBtn = document.getElementById("send-btn");
 const uploadBtn = document.getElementById("upload-btn");
-const fileInput = document.getElementById("file-input");
 const uploadList = document.getElementById("upload-list");
 const refreshBtn = document.getElementById("refresh-btn");
 const logListEl = document.getElementById("log-list");
@@ -73,6 +72,56 @@ function renderMarkdown(text) {
     }
 }
 
+/* 判断某个位置是不是在代码里(``` 代码块 或 ` 行内代码) —— 代码里写的 <thinking> 只是文字, 不能当标记 */
+function isInsideCode(text, position) {
+    // 先看 ``` 代码块: 前面有没配对的 ```, 而且后面还有 ``` 来配对
+    let fenceCount = 0;
+    let index = 0;
+    while (true) {
+        const fence = text.indexOf("```", index);
+        if (fence === -1 || fence >= position) break;
+        fenceCount += 1;
+        index = fence + 3;
+    }
+    if (fenceCount % 2 === 1 && text.indexOf("```", position) !== -1) return true;
+
+    // 再看行内代码: 同一行里前面有没配对的 `, 后面还有 `
+    const lineStart = text.lastIndexOf("\n", position - 1) + 1;
+    const lineEndIndex = text.indexOf("\n", position);
+    const lineEnd = lineEndIndex === -1 ? text.length : lineEndIndex;
+    const before = text.slice(lineStart, position);
+    const after = text.slice(position, lineEnd);
+    const ticksBefore = (before.match(/`/g) || []).length;
+    const ticksAfter = (after.match(/`/g) || []).length;
+    return ticksBefore % 2 === 1 && ticksAfter >= 1;
+}
+
+/* 找下一个"不在代码里"的标记 */
+function findThinkingMarker(text, marker, from) {
+    let index = from;
+    while (true) {
+        const found = text.indexOf(marker, index);
+        if (found === -1) return -1;
+        if (!isInsideCode(text, found)) return found;
+        index = found + marker.length;
+    }
+}
+
+/* 正文里剩下的 <thinking> 字样(不在代码里) 转义掉, 免得被当成 HTML 吞掉 */
+function escapeThinkingTags(text) {
+    const pattern = /<\/?thinking>/g;
+    let result = "";
+    let lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+        if (isInsideCode(text, match.index)) continue;
+        result += text.slice(lastIndex, match.index);
+        result += match[0].replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        lastIndex = match.index + match[0].length;
+    }
+    return result + text.slice(lastIndex);
+}
+
 /* 把 <thinking>...</thinking> 拆出来. 没闭合的当成"进行中"(pending) */
 function splitThinking(text) {
     text = text || "";
@@ -80,14 +129,14 @@ function splitThinking(text) {
     let rest = "";
     let index = 0;
     while (index < text.length) {
-        const start = text.indexOf(THINK_OPEN, index);
+        const start = findThinkingMarker(text, THINK_OPEN, index);
         if (start === -1) {
             rest += text.slice(index);
             break;
         }
         rest += text.slice(index, start);
         const contentStart = start + THINK_OPEN.length;
-        const end = text.indexOf(THINK_CLOSE, contentStart);
+        const end = findThinkingMarker(text, THINK_CLOSE, contentStart);
         if (end === -1) {
             blocks.push({ text: text.slice(contentStart).trim(), pending: true });
             break;
@@ -126,7 +175,7 @@ function renderThinkingBlocks(wrap, blocks) {
     if (!blocks || blocks.length === 0) return;
     const { details, body } = createDetails("thinking", "思考");
     if (blocks.some((block) => block.pending)) details.open = true;
-    body.innerHTML = blocks.map((block) => renderMarkdown(block.text)).join("");
+    body.innerHTML = blocks.map((block) => renderMarkdown(escapeThinkingTags(block.text))).join("");
     wrap.appendChild(details);
 }
 
@@ -158,6 +207,7 @@ function createJob(jobId, placeholder) {
     state.jobs.set(jobId, {
         wrap, bubble, tools: null, replyText: "",
         streamText: "", hasStream: false, renderScheduled: false,
+        thinkHistory: [],
     });
     scrollToBottom();
 }
@@ -176,14 +226,15 @@ function ensureToolLog(job) {
 function renderStreaming(job) {
     const wrap = job.wrap;
     const { blocks, rest } = splitThinking(job.streamText);
+    const allBlocks = (job.thinkHistory || []).concat(blocks);
     wrap.innerHTML = "";
-    renderThinkingBlocks(wrap, blocks);
+    renderThinkingBlocks(wrap, allBlocks);
     if (job.tools) {
         wrap.appendChild(job.tools.details);
     }
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    bubble.innerHTML = renderMarkdown(rest);
+    bubble.innerHTML = renderMarkdown(escapeThinkingTags(rest));
     wrap.appendChild(bubble);
     job.bubble = bubble;
     scrollToBottom();
@@ -209,6 +260,7 @@ function finalizeJob(jobId, text) {
     wrap.innerHTML = "";
 
     const { blocks, rest } = splitThinking(text);
+    const safeRest = escapeThinkingTags(rest);
     renderThinkingBlocks(wrap, blocks);
     if (toolsEl) {
         toolsEl.open = false;          // 回复出来了, 工具调用记录自动收起
@@ -230,21 +282,21 @@ function finalizeJob(jobId, text) {
     }
     if (job.hasStream) {
         // 已经边收边显示了, 这里直接把最终结果放上去, 不用再打字机
-        bubble.innerHTML = renderMarkdown(rest);
+        bubble.innerHTML = renderMarkdown(safeRest);
         scrollToBottom();
         return;
     }
     // 打字机(没收到流式内容时用): 最多分 30 步, 每步 15ms
-    const step = Math.max(1, Math.ceil(rest.length / 30));
+    const step = Math.max(1, Math.ceil(safeRest.length / 30));
     let shown = 0;
     const timer = setInterval(() => {
         shown += step;
-        const visible = Math.min(shown, rest.length);
-        bubble.innerHTML = renderMarkdown(rest.slice(0, visible));
+        const visible = Math.min(shown, safeRest.length);
+        bubble.innerHTML = renderMarkdown(safeRest.slice(0, visible));
         scrollToBottom();
-        if (shown >= rest.length) {
+        if (shown >= safeRest.length) {
             clearInterval(timer);
-            bubble.innerHTML = renderMarkdown(rest);
+            bubble.innerHTML = renderMarkdown(safeRest);
         }
     }, 15);
 }
@@ -272,7 +324,7 @@ function appendAssistantMessage(text) {
     renderThinkingBlocks(wrap, blocks);
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    bubble.innerHTML = renderMarkdown(rest);
+    bubble.innerHTML = renderMarkdown(escapeThinkingTags(rest));
     wrap.appendChild(bubble);
     addCopyButton(wrap, rest);
     chatEl.appendChild(wrap);
@@ -367,24 +419,20 @@ function clearUploads() {
     renderUploads();
 }
 
-async function uploadFiles(fileList) {
-    for (const file of fileList) {
-        try {
-            const response = await fetch("/api/upload", {
-                method: "POST",
-                headers: { "X-File-Name": encodeURIComponent(file.name) },
-                body: file,
-            });
-            const data = await response.json();
-            if (data.ok) {
-                state.uploads.push(data);
-            } else {
-                appendAssistantMessage("上传失败: " + (data.error || "未知错误"));
+async function pickFiles() {
+    try {
+        const response = await fetch("/api/upload/pick", { method: "POST" });
+        const data = await response.json();
+        if (data.ok) {
+            for (const file of (data.files || [])) {
+                state.uploads.push(file);
             }
-        } catch (error) {
-            appendAssistantMessage("上传失败: " + error);
+            renderUploads();
+        } else {
+            appendAssistantMessage("上传失败: " + (data.error || "未知错误"));
         }
-        renderUploads();
+    } catch (error) {
+        appendAssistantMessage("上传失败: " + error);
     }
 }
 
@@ -445,6 +493,8 @@ function handleEvent(event) {
     } else if (event.type === "stream_start") {
         const job = state.jobs.get(event.job);
         if (job) {
+            // 新一轮(工具调用后)开始之前, 把上一轮的思考留下来, 边聊边看时也不会只剩最后一段
+            job.thinkHistory = (job.thinkHistory || []).concat(splitThinking(job.streamText).blocks);
             job.streamText = "";
             job.hasStream = true;
         }
@@ -458,6 +508,8 @@ function handleEvent(event) {
         updateInfo(event);
     } else if (event.type === "log") {
         appendLogEntry(event.entry);
+    } else if (event.type === "update") {
+        renderUpdate(event.status);
     } else if (event.type === "close") {
         showClose(event.text);
     }
@@ -510,6 +562,8 @@ function switchView(name) {
         loadSettings();
     } else if (name === "workspaces") {
         loadWorkspaces();
+    } else if (name === "help") {
+        loadHelp();
     } else if (name === "logs") {
         scrollLogsToBottom();
     } else if (name === "chat") {
@@ -601,6 +655,13 @@ function fillSettings(data) {
 
     const locationEl = document.getElementById("set-location");
     if (locationEl) locationEl.textContent = s.location || "—";
+
+    const bgName = document.getElementById("bg-name");
+    if (bgName) {
+        bgName.textContent = s.background_image
+            ? String(s.background_image).split(/[\\/]/).pop()
+            : "默认";
+    }
 
     const able = document.getElementById("set-able");
     if (able && s.agent_able) able.value = s.agent_able;
@@ -800,13 +861,273 @@ async function createConversation() {
     }
 }
 
+/* ---------- 鼠标放按钮上: 幽蓝色小环(大环展开 → 小环展开 → 大环转一圈 → 收回) ---------- */
+
+const ringEffects = new Map();
+
+function startRingEffect(button) {
+    if (!button || !button.isConnected || ringEffects.has(button)) return;
+    const rect = button.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const diagonal = Math.sqrt(rect.width * rect.width + rect.height * rect.height);
+    const big = Math.ceil(diagonal + 18);
+    const small = Math.ceil(diagonal + 6);
+
+    const box = document.createElement("div");
+    box.className = "ring-fx";
+    box.style.left = (rect.left + rect.width / 2 - big / 2) + "px";
+    box.style.top = (rect.top + rect.height / 2 - big / 2) + "px";
+    box.style.width = big + "px";
+    box.style.height = big + "px";
+
+    const bigRing = document.createElement("div");
+    bigRing.className = "ring big";
+    bigRing.style.width = big + "px";
+    bigRing.style.height = big + "px";
+    const smallRing = document.createElement("div");
+    smallRing.className = "ring small";
+    smallRing.style.width = small + "px";
+    smallRing.style.height = small + "px";
+    box.append(bigRing, smallRing);
+    document.body.appendChild(box);
+
+    const ease = "cubic-bezier(0.22, 0.9, 0.3, 1)";
+    const animations = [
+        bigRing.animate(
+            [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+            { duration: 280, easing: ease, fill: "forwards" }
+        ),
+        smallRing.animate(
+            [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+            { duration: 240, delay: 280, easing: ease, fill: "forwards" }
+        ),
+        bigRing.animate(
+            [{ transform: "scale(1) rotate(0deg)" }, { transform: "scale(1) rotate(360deg)" }],
+            { duration: 520, delay: 520, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" }
+        ),
+        bigRing.animate(
+            [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0.3)", opacity: 0 }],
+            { duration: 260, delay: 1060, easing: "ease-in", fill: "forwards" }
+        ),
+        smallRing.animate(
+            [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0.3)", opacity: 0 }],
+            { duration: 260, delay: 1060, easing: "ease-in", fill: "forwards" }
+        ),
+    ];
+
+    const entry = { box, animations };
+    ringEffects.set(button, entry);
+    setTimeout(() => {
+        if (ringEffects.get(button) === entry) {
+            ringEffects.delete(button);
+            box.remove();
+        }
+    }, 1360);
+}
+
+function stopRingEffect(button) {
+    const entry = ringEffects.get(button);
+    if (!entry) return;
+    ringEffects.delete(button);
+    for (const animation of entry.animations) {
+        try {
+            animation.cancel();
+        } catch (error) {
+            // 忽略
+        }
+    }
+    entry.box.remove();
+}
+
+function initRingEffects() {
+    document.addEventListener("mouseover", (event) => {
+        if (event.relatedTarget && event.target.contains && event.target.contains(event.relatedTarget)) {
+            return;
+        }
+        const button = event.target.closest ? event.target.closest("button") : null;
+        if (!button) return;
+        startRingEffect(button);
+    });
+    document.addEventListener("mouseout", (event) => {
+        const button = event.target.closest ? event.target.closest("button") : null;
+        if (!button) return;
+        if (event.relatedTarget && button.contains(event.relatedTarget)) return;
+        stopRingEffect(button);
+    });
+}
+
+/* ---------- 外观: 背景图 ---------- */
+
+function applyBackground() {
+    // 换图后加个时间戳, 免得浏览器拿旧缓存
+    document.body.style.backgroundImage = 'url("/api/background?t=' + Date.now() + '")';
+}
+
+async function uploadBackground(file) {
+    try {
+        const response = await fetch("/api/background", {
+            method: "POST",
+            headers: { "X-File-Name": encodeURIComponent(file.name) },
+            body: file,
+        });
+        const data = await response.json();
+        if (data.ok) {
+            applyBackground();
+            const nameEl = document.getElementById("bg-name");
+            if (nameEl) nameEl.textContent = file.name;
+            setSettingsMsg("背景已更换", "ok");
+        } else {
+            setSettingsMsg("换背景失败: " + (data.error || "未知错误"), "err");
+        }
+    } catch (error) {
+        setSettingsMsg("换背景失败: " + error, "err");
+    }
+}
+
+async function resetBackground() {
+    try {
+        const response = await fetch("/api/background/reset", { method: "POST" });
+        const data = await response.json();
+        if (data.ok) {
+            applyBackground();
+            const nameEl = document.getElementById("bg-name");
+            if (nameEl) nameEl.textContent = "默认";
+            setSettingsMsg("已恢复默认背景", "ok");
+        } else {
+            setSettingsMsg("恢复失败: " + (data.error || "未知错误"), "err");
+        }
+    } catch (error) {
+        setSettingsMsg("恢复失败: " + error, "err");
+    }
+}
+
+/* ---------- 设置页 → 说明 ---------- */
+
+async function loadHelp() {
+    const versionEl = document.getElementById("help-version");
+    const settingsEl = document.getElementById("help-settings");
+    const toolsEl = document.getElementById("help-tools");
+    const changelogEl = document.getElementById("help-changelog");
+    if (!settingsEl) return;
+    try {
+        const response = await fetch("/api/help");
+        const data = await response.json();
+        if (versionEl) versionEl.textContent = "v" + (data.version || "?");
+        settingsEl.innerHTML = "";
+        for (const item of (data.settings || [])) {
+            const row = document.createElement("div");
+            row.className = "help-item";
+            const name = document.createElement("div");
+            name.className = "help-name";
+            name.textContent = item.name || "";
+            const desc = document.createElement("div");
+            desc.className = "help-desc";
+            desc.textContent = item.desc || "";
+            row.appendChild(name);
+            row.appendChild(desc);
+            settingsEl.appendChild(row);
+        }
+        if (toolsEl) {
+            toolsEl.innerHTML = "";
+            for (const item of (data.tools || [])) {
+                const row = document.createElement("div");
+                row.className = "help-item";
+                const name = document.createElement("div");
+                name.className = "help-name";
+                name.textContent = "[" + item.name + "]";
+                const desc = document.createElement("div");
+                desc.className = "help-desc";
+                desc.textContent = item.description || "";
+                row.appendChild(name);
+                row.appendChild(desc);
+                toolsEl.appendChild(row);
+            }
+        }
+        if (changelogEl) {
+            changelogEl.innerHTML = data.changelog
+                ? renderMarkdown(data.changelog)
+                : '<div class="help-desc">CHANGELOG.md 里没找到这个版本的说明</div>';
+        }
+    } catch (error) {
+        settingsEl.innerHTML = '<div class="help-desc">说明加载失败</div>';
+    }
+}
+
+/* ---------- 更新按钮 ---------- */
+
+let updateStatus = null;
+
+function renderUpdate(status) {
+    if (!status) return;
+    updateStatus = status;
+    const button = document.getElementById("update-btn");
+    if (!button) return;
+    button.classList.remove("available", "failed");
+    button.title = "";
+    if (status.updating) {
+        button.textContent = status.message || "正在更新…";
+    } else if (!status.checked) {
+        button.textContent = "检查更新中…";
+    } else if (status.error) {
+        button.classList.add("failed");
+        button.textContent = "检查更新失败";
+        button.title = status.error;
+    } else if (status.available) {
+        button.classList.add("available");
+        button.textContent = "待更新";
+        button.title = "发现新版本 " + status.latest + "（当前 " + status.current + "），点一下更新";
+    } else {
+        button.textContent = "当前已是最新版本";
+        button.title = "当前版本 " + status.current;
+    }
+}
+
+async function loadUpdate() {
+    try {
+        const response = await fetch("/api/update");
+        const data = await response.json();
+        renderUpdate(data.status);
+    } catch (error) {
+        // 读不到就先用默认的"检查更新中…"
+    }
+}
+
+async function onUpdateClick() {
+    if (updateStatus && updateStatus.updating) return;
+    if (updateStatus && updateStatus.available && updateStatus.checked) {
+        try {
+            const response = await fetch("/api/update", { method: "POST" });
+            const data = await response.json();
+            if (!data.ok) {
+                renderUpdate(Object.assign({}, updateStatus, { error: data.error || "更新失败" }));
+            }
+        } catch (error) {
+            renderUpdate(Object.assign({}, updateStatus, { error: String(error) }));
+        }
+        return;
+    }
+    // 已经是最新 / 上次失败 → 重新检查一次
+    const button = document.getElementById("update-btn");
+    if (button) button.textContent = "检查更新中…";
+    try {
+        await fetch("/api/update/check", { method: "POST" });
+    } catch (error) {
+        // 请求都发不出去就保持原样
+    }
+}
+
 /* ---------- 启动 ---------- */
 
 async function init() {
+    initRingEffects();
+
     const historyData = await loadHistory();
     applyDraft(historyData && historyData.draft);
     await loadLogs();
     loadInfo();
+    loadUpdate();
+    loadHelp();
     connectEvents();
     startTimer();
 
@@ -834,12 +1155,7 @@ async function init() {
     });
     msgInput.addEventListener("input", autoResizeInput);
 
-    uploadBtn.addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", () => {
-        const files = Array.from(fileInput.files);
-        fileInput.value = "";
-        uploadFiles(files);
-    });
+    uploadBtn.addEventListener("click", pickFiles);
 
     // 顶栏页签
     for (const tab of document.querySelectorAll(".view-tab")) {
@@ -869,6 +1185,29 @@ async function init() {
         });
     }
     document.getElementById("settings-save").addEventListener("click", saveSettings);
+
+    // 外观: 背景图选择 / 恢复默认
+    const bgChoose = document.getElementById("bg-choose");    const bgInput = document.getElementById("bg-input");
+    if (bgChoose && bgInput) {
+        bgChoose.addEventListener("click", () => bgInput.click());
+        bgInput.addEventListener("change", () => {
+            const file = bgInput.files && bgInput.files[0];
+            bgInput.value = "";
+            if (file) {
+                uploadBackground(file);
+            }
+        });
+    }
+    const bgReset = document.getElementById("bg-reset");
+    if (bgReset) {
+        bgReset.addEventListener("click", resetBackground);
+    }
+
+    // 顶栏: 更新按钮
+    const updateBtn = document.getElementById("update-btn");
+    if (updateBtn) {
+        updateBtn.addEventListener("click", onUpdateClick);
+    }
 
     // 新对话页: 新建对话按钮
     const wsNewBtn = document.getElementById("ws-new-btn");

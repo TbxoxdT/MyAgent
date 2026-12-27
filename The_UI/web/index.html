@@ -17,7 +17,9 @@
             <button class="view-tab" data-view="logs">调用链</button>
             <button class="view-tab" data-view="settings">设置</button>
             <button class="view-tab" data-view="workspaces">新对话</button>
+            <button class="view-tab" data-view="help">说明</button>
         </nav>
+        <button id="update-btn" class="update-btn" type="button">检查更新中…</button>
     </header>
 
     <!-- 页 1: 对话 -->
@@ -49,7 +51,6 @@
                     <div id="upload-list" class="upload-list"></div>
                     <div class="input-row">
                         <button id="upload-btn" class="btn icon-btn" title="上传文件">📎</button>
-                        <input id="file-input" type="file" multiple hidden>
                         <textarea id="msg-input" class="msg-input" rows="1" placeholder="输入消息后回车…"></textarea>
                         <button id="send-btn" class="btn primary send-btn" title="发送 (Enter)">➤</button>
                     </div>
@@ -84,6 +85,7 @@
             <button class="set-nav" data-section="place">位置与温度</button>
             <button class="set-nav" data-section="image">视觉模型</button>
             <button class="set-nav" data-section="auto">自动发话</button>
+            <button class="set-nav" data-section="look">外观</button>
         </aside>
 
         <section class="settings-main">
@@ -177,6 +179,18 @@
                     <input id="set-auto-max" class="set-input small" type="number" min="1" step="1">
                 </div>
             </div>
+
+            <div class="set-section" data-section="look">
+                <div class="set-row">
+                    <div><div class="set-label">背景图</div><div class="set-desc">选一张本地图片当背景；不选就是默认的星空紫静态图</div></div>
+                    <div class="bg-actions">
+                        <span id="bg-name" class="set-static">默认</span>
+                        <button id="bg-choose" class="btn secondary" type="button">选择图片</button>
+                        <button id="bg-reset" class="btn secondary" type="button">恢复默认</button>
+                        <input id="bg-input" type="file" accept="image/*" hidden>
+                    </div>
+                </div>
+            </div>
         </section>
     </div>
 
@@ -189,6 +203,31 @@
                 <span id="ws-msg" class="settings-msg"></span>
             </div>
             <div id="ws-list" class="ws-list"></div>
+        </div>
+    </div>
+
+    <!-- 页 5: 说明(版本 / 设置说明 / 工具 / 更新内容 / 退出) -->
+    <div class="view" id="view-help">
+        <div class="help-panel">
+            <div class="help-head">
+                <h2>说明</h2>
+            </div>
+            <div class="help-block">
+                <div class="help-title">版本</div>
+                <div id="help-version" class="help-version">…</div>
+            </div>
+            <div class="help-block">
+                <div class="help-title">设置的作用（以及想改要怎么改）</div>
+                <div id="help-settings" class="help-list"></div>
+            </div>
+            <div class="help-block">
+                <div class="help-title">工具名字及作用</div>
+                <div id="help-tools" class="help-list"></div>
+            </div>
+            <div class="help-block">
+                <div class="help-title">这个版本的更新内容</div>
+                <div id="help-changelog" class="help-changelog"></div>
+            </div>
         </div>
     </div>
 </div>

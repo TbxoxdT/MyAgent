@@ -9,13 +9,16 @@
 #   GET  /api/events       SSE 推送: 进度/回复/信息更新/关闭提示
 #   POST /api/chat         发送消息 -> 后台调用 function_main, 结果走 SSE
 #   POST /api/timer        前端每秒调一次, 做空闲检测(到点自动发话/自动关闭)
-#   POST /api/upload       上传文件(请求体是文件的二进制), 返回保存路径和文件信息
+#   POST /api/upload/pick  弹系统文件选择框选文件, 复制到上传文件夹并登记到《源文件信息.md》
 
+import hashlib
 import json
 import mimetypes
 import os
 import queue
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -30,6 +33,7 @@ from agent_function_main import function_main
 from function.get_balance import get_balance
 from function.get_path import get_app_dir
 from function.sum_message import MAX_MEMORY_LEN
+from The_UI import updater
 from The_UI.workspace_store import WorkspaceStore
 
 # ===================== 可调配置 =====================
@@ -47,8 +51,8 @@ IDLE_PROMPT = (
     "回顾之前的话题，或提醒用户是否还有任务需要继续。）"
 )
 
-# 单个上传文件的大小上限
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+# 背景图大小上限
+MAX_BACKGROUND_BYTES = 20 * 1024 * 1024
 
 # 启动时最多渲染多少条以往对话(防止记忆文件很大时页面卡)
 MAX_HISTORY_MESSAGES = 200
@@ -58,6 +62,24 @@ MAX_LOG_ENTRIES = 500
 
 THINK_OPEN = "<thinking>"
 THINK_CLOSE = "</thinking>"
+THINK_TAG_RE = re.compile(r"<thinking>.*?</thinking>", re.S)
+
+# 设置页"说明"一栏里, 每个设置是干什么的 + 想改要怎么改
+SETTINGS_HELP = [
+    {"name": "模型", "desc": "对话用哪个模型，比如 deepseek-chat。想改：直接改「常规」里的这一栏，点右上角「保存」。"},
+    {"name": "接口地址", "desc": "OpenAI 兼容的 base_url。想改：改这一栏 → 保存。"},
+    {"name": "API Key", "desc": "存在 Windows 凭据管理器里（服务名 my_agent），不写进 setting.json。想换 Key：把 setting.json 里的 had_setting 改成 false，再重新启动，会重新走一遍设置向导。"},
+    {"name": "是否已完成初始化", "desc": "对应 setting.json 的 had_setting；为 false 时启动会弹设置向导。"},
+    {"name": "用途", "desc": "「工作」偏执行任务，「聊天」偏闲聊。想改：改下拉框 → 保存（保存后会马上重新生成系统提示词）。"},
+    {"name": "权限", "desc": "高权限 / 普通权限 / 低权限，影响给模型的安全规则。想改：改下拉框 → 保存（同样会重新生成系统提示词）。"},
+    {"name": "程序目录", "desc": "固定是程序根目录（exe 所在文件夹），只显示不能改；想换位置：把整个程序文件夹搬到新地方再运行。"},
+    {"name": "温度", "desc": "0~2，越大回复越发散。想改：改这一栏 → 保存。"},
+    {"name": "时区", "desc": "当前时区，例如 UTC+8，给工具和提示词用。想改：改这一栏 → 保存。"},
+    {"name": "视觉模型", "desc": "单独的识图模型（地址 / 模型名 / Key）。想启用：勾上「启用视觉模型」并填好地址、模型名 → 保存；视觉模型的 Key 存在凭据库里（image_agent），要换也是重新走设置向导。"},
+    {"name": "自动发话", "desc": "空闲多少秒没说话 AI 会主动发一句，发满次数后再沉默同样时间就自动关闭。想改：改数字 → 保存。"},
+    {"name": "外观", "desc": "背景图：点「选择图片」挑一张本地图（存到程序目录的 background/ 里），点「恢复默认」回到默认星空图。"},
+    {"name": "设置文件", "desc": "这些设置都存在程序目录的 setting.json 里；也可以直接改这个文件再重启程序。API Key 不在这里，在系统凭据管理器里。"},
+]
 
 
 def split_thinking(text):
@@ -107,35 +129,36 @@ def format_file_size(size):
     return "%d B" % size
 
 
-def describe_uploaded_files(file_paths):
-    """把用户上传的文件拼成一段文字(路径、大小、类型、读写权限), 给模型看"""
-    lines = []
-    for index, raw_path in enumerate(file_paths or [], 1):
-        path = Path(raw_path)
-        try:
-            size = path.stat().st_size
-        except Exception:
-            size = 0
-        mime_type = mimetypes.guess_type(str(path))[0] or "未知"
-        readable = os.access(path, os.R_OK)
-        writable = os.access(path, os.W_OK)
-        if readable and writable:
-            power_text = "可读可写"
-        elif readable:
-            power_text = "只读"
-        elif writable:
-            power_text = "只写"
-        else:
-            power_text = "不可读写"
-        lines.append(
-            "%d. 文件名: %s\n   路径: %s\n   大小: %s\n   类型: %s\n   权限: %s"
-            % (index, path.name, path, format_file_size(size), mime_type, power_text)
-        )
-    return (
-        "用户上传了 %d 个文件（已保存到本机）：\n%s\n"
-        "可以用 [read_file] / [look_image] 等工具直接读取这些路径。"
-        % (len(lines), "\n".join(lines))
+def _pick_files_dialog():
+    """弹 Windows 文件选择框(可以多选), 返回选中的完整路径列表
+
+    取消 -> []; 失败 -> None。
+    用 PowerShell 的 WinForms 对话框: 不受线程限制, 而且能在打包的 exe 里直接用。
+    """
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms | Out-Null; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$form = New-Object System.Windows.Forms.Form; "
+        "$form.TopMost = $true; $form.ShowInTaskbar = $false; $form.WindowState = 'Minimized'; "
+        "$dialog = New-Object System.Windows.Forms.OpenFileDialog; "
+        "$dialog.Multiselect = $true; $dialog.Title = '选择要上传的文件'; "
+        "if ($dialog.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) { $dialog.FileNames }; "
+        "$form.Dispose()"
     )
+    creation_flags = 0
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        creation_flags |= subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            creationflags=creation_flags, timeout=600,
+        )
+    except Exception:
+        return None
+    if result.returncode != 0:
+        return None
+    return [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
 
 
 class WebApp:
@@ -161,6 +184,12 @@ class WebApp:
                 setting_data["location"] = self.base_path
                 with open(self.setting_file_path, "w", encoding="utf-8") as f:
                     json.dump(setting_data, f, ensure_ascii=False, indent=4)
+        except Exception:
+            pass
+
+        # 新版设置模板里多了新字段的话, 补进用户的 setting.json(已有的值一个字都不动)
+        try:
+            updater.ensure_setting_keys(self.setting_file_path)
         except Exception:
             pass
 
@@ -204,10 +233,26 @@ class WebApp:
 
         # 上传文件的存放目录(临时目录)
         self.upload_dir = Path(tempfile.mkdtemp(prefix="myagent_uploads_"))
+        # 上传记录: 每份上传的 副本路径 / 原文件路径 / 大小 / 类型 / 权限 / md5
+        self.upload_records = []
+        self.upload_info_file = self.upload_dir / "源文件信息.md"
 
         # 调用链日志: 只存在内存里, 关掉程序就没了(不写文件)
         self.logs = []
         self.logs_lock = threading.Lock()
+
+        # 版本 / 更新状态: 启动时在后台去 GitHub 查最新 tag
+        self.update_status = {
+            "current": updater.APP_VERSION,
+            "latest": "",
+            "available": False,
+            "error": "",
+            "checked": False,
+            "updating": False,
+            "message": "",
+        }
+        self.update_lock = threading.Lock()
+        threading.Thread(target=self.check_update, daemon=True).start()
 
     # ---------- SSE 推送 ----------
     def add_client(self, client_queue):
@@ -282,6 +327,7 @@ class WebApp:
             return []
 
         messages = []
+        pending_thinking = []      # 这轮里各段(工具调用前的)思考, 最后并到最终回复里, 别只剩最后一段
         for item in entries:
             if not isinstance(item, dict):
                 continue
@@ -290,11 +336,18 @@ class WebApp:
             if role not in ("user", "assistant"):
                 continue
             if item.get("tool_calls"):
+                pending_thinking.extend(THINK_TAG_RE.findall(content))
                 continue
             if role == "user" and content.strip() == IDLE_PROMPT.strip():
+                pending_thinking = []
                 continue
+            if role == "user":
+                pending_thinking = []
             if not content.strip():
                 continue
+            if role == "assistant" and pending_thinking:
+                content = "".join(pending_thinking) + content
+                pending_thinking = []
             messages.append({"role": role, "content": content})
         return messages[-MAX_HISTORY_MESSAGES:]
 
@@ -380,6 +433,116 @@ class WebApp:
             self.memory_file_path = str(self.workspaces.current_memory_file())
             self.mark_active()
         return result
+
+    # ---------- 更新 ----------
+    def update_snapshot(self):
+        with self.update_lock:
+            return dict(self.update_status)
+
+    def check_update(self):
+        """去 GitHub 查最新 tag(在后台线程里跑), 查完把状态推给页面"""
+        info = updater.check_update()
+        with self.update_lock:
+            self.update_status.update(info)
+            self.update_status["checked"] = True
+            self.update_status["updating"] = False
+            snapshot = dict(self.update_status)
+        self.broadcast({"type": "update", "status": snapshot})
+
+    def start_update(self):
+        """点"更新"按钮: 后台下载 + 替换, 进度通过 SSE 推给页面"""
+        status = self.update_snapshot()
+        if status.get("updating"):
+            return {"ok": False, "error": "正在更新中"}
+        if not status.get("available"):
+            return {"ok": False, "error": "当前已是最新版本"}
+        with self.update_lock:
+            self.update_status["updating"] = True
+            self.update_status["message"] = "正在准备更新…"
+            self.update_status["error"] = ""
+            snapshot = dict(self.update_status)
+        self.broadcast({"type": "update", "status": snapshot})
+
+        def worker():
+            def on_message(message):
+                with self.update_lock:
+                    self.update_status["message"] = message
+                    snapshot = dict(self.update_status)
+                self.broadcast({"type": "update", "status": snapshot})
+
+            def on_percent(percent):
+                with self.update_lock:
+                    self.update_status["message"] = "正在下载… %d%%" % percent
+                    snapshot = dict(self.update_status)
+                self.broadcast({"type": "update", "status": snapshot})
+
+            result = updater.apply_update(status.get("latest"), on_message=on_message, on_percent=on_percent)
+            if result.get("ok"):
+                with self.update_lock:
+                    self.update_status["message"] = result.get("message", "更新完成")
+                    snapshot = dict(self.update_status)
+                self.broadcast({"type": "update", "status": snapshot})
+                if result.get("needs_restart"):
+                    # 给页面一点时间收到消息; 本进程退出后, 后台脚本会替换文件并重新启动
+                    time.sleep(1.5)
+                    exit_process()
+            else:
+                with self.update_lock:
+                    self.update_status["updating"] = False
+                    self.update_status["error"] = result.get("error", "更新失败")
+                    self.update_status["message"] = ""
+                    snapshot = dict(self.update_status)
+                self.broadcast({"type": "update", "status": snapshot})
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True}
+
+    # ---------- 说明页 ----------
+    def help_view(self):
+        """设置页"说明"那一栏的内容: 版本 / 设置说明 / 工具 / 当前版本的更新内容"""
+        return {
+            "version": updater.APP_VERSION,
+            "settings": SETTINGS_HELP,
+            "tools": self.tools_help(),
+            "changelog": self.changelog_for_current(),
+        }
+
+    def tools_help(self):
+        """从 tool_calling.json 里抠出 工具名 + 作用"""
+        try:
+            with open(self.tool_call_file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return []
+        tools = []
+        for item in data or []:
+            function = (item or {}).get("function") or {}
+            name = function.get("name") or ""
+            if not name:
+                continue
+            tools.append({
+                "name": name,
+                "description": function.get("description") or "",
+            })
+        return tools
+
+    def changelog_for_current(self):
+        """读 CHANGELOG.md, 取当前版本的那一段"""
+        try:
+            if getattr(sys, "frozen", False):
+                base = Path(getattr(sys, "_MEIPASS", get_app_dir())) / "resources"
+            else:
+                base = Path(__file__).resolve().parent.parent
+            text = (base / "CHANGELOG.md").read_text(encoding="utf-8")
+        except Exception:
+            return ""
+        pattern = re.compile(r"^##\s*v?([0-9][0-9.]*)", re.M)
+        sections = [(match.start(), match.group(1)) for match in pattern.finditer(text)]
+        for index, (start, version) in enumerate(sections):
+            if version == updater.APP_VERSION:
+                end = sections[index + 1][0] if index + 1 < len(sections) else len(text)
+                return text[start:end].strip()
+        return ""
 
     # ---------- 设置页 ----------
     def settings_view(self):
@@ -697,7 +860,7 @@ class WebApp:
         # 给模型看的话: 有文件就把路径/权限拼进去
         model_message = text
         if files:
-            model_message = (text + "\n\n" + describe_uploaded_files(files)).strip()
+            model_message = (text + "\n\n" + self.describe_uploaded_files(files)).strip()
 
         self.mark_active()
         # 当前对话: 第一条消息拿来当标题, 并更新时间
@@ -713,20 +876,68 @@ class WebApp:
         # 页面进程里已经调用过 mark_active; 之后任务在后台跑
         return self.start_job("chat", model_message, "（思考中…）")
 
-    # ---------- 上传 ----------
-    def save_upload(self, file_name, data):
-        """把上传的文件存到临时目录, 返回给前端/模型用的信息"""
-        name = Path(file_name or "file").name or "file"   # 只留文件名, 防止路径乱跑
-        target = self.upload_dir / name
-        index = 1
-        while target.exists():                            # 同名就加个序号
-            target = self.upload_dir / ("%d_%s" % (index, name))
-            index += 1
-        target.write_bytes(data)
+    # ---------- 背景图 ----------
+    def save_background(self, file_name, data):
+        """把用户选的背景图存到 数据目录/background/background.xxx, 并记进 setting.json"""
+        try:
+            suffix = Path(file_name or "").suffix.lower()
+            if suffix not in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"):
+                suffix = ".jpg"
+            data_dir = Path(self.setting_file_path).parent
+            background_dir = data_dir / "background"
+            background_dir.mkdir(parents=True, exist_ok=True)
+            target = background_dir / ("background" + suffix)
+            # 先删旧的(扩展名可能变了)
+            for old in background_dir.glob("background.*"):
+                try:
+                    old.unlink()
+                except Exception:
+                    pass
+            target.write_bytes(data)
 
-        mime_type = mimetypes.guess_type(str(target))[0] or "未知"
-        readable = os.access(target, os.R_OK)
-        writable = os.access(target, os.W_OK)
+            with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+            try:
+                relative = target.resolve().relative_to(data_dir.resolve()).as_posix()
+            except Exception:
+                relative = str(target)
+            setting_data["background_image"] = relative
+            with open(self.setting_file_path, "w", encoding="utf-8") as f:
+                json.dump(setting_data, f, ensure_ascii=False, indent=4)
+            return {"ok": True, "name": Path(file_name or "background").name}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def reset_background(self):
+        """恢复默认: 去掉背景图记录, 删掉存的那张图"""
+        try:
+            with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+            setting_data.pop("background_image", None)
+            with open(self.setting_file_path, "w", encoding="utf-8") as f:
+                json.dump(setting_data, f, ensure_ascii=False, indent=4)
+            background_dir = Path(self.setting_file_path).parent / "background"
+            if background_dir.exists():
+                for old in background_dir.glob("background.*"):
+                    try:
+                        old.unlink()
+                    except Exception:
+                        pass
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    # ---------- 上传 ----------
+    def _file_info(self, copy_path, source_path):
+        """算一份文件的真实信息(大小 / 类型 / 权限 / md5)"""
+        copy_path = Path(copy_path)
+        try:
+            size = copy_path.stat().st_size
+        except Exception:
+            size = 0
+        mime_type = mimetypes.guess_type(str(copy_path))[0] or "未知"
+        readable = os.access(copy_path, os.R_OK)
+        writable = os.access(copy_path, os.W_OK)
         if readable and writable:
             power_text = "可读可写"
         elif readable:
@@ -735,15 +946,114 @@ class WebApp:
             power_text = "只写"
         else:
             power_text = "不可读写"
+        try:
+            digest = hashlib.md5(copy_path.read_bytes()).hexdigest()
+        except Exception:
+            digest = ""
         return {
             "ok": True,
-            "path": str(target),
-            "name": name,
-            "size": len(data),
-            "size_text": format_file_size(len(data)),
+            "name": copy_path.name,
+            "path": str(copy_path),
+            "source": str(source_path) if source_path else "",
+            "size": size,
+            "size_text": format_file_size(size),
             "type": mime_type,
             "permission": power_text,
+            "md5": digest,
+            "uploaded_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
+
+    def save_upload_file(self, source_path):
+        """用户选中的原文件: 复制一份到上传文件夹, 并登记到《源文件信息.md》"""
+        try:
+            source = Path(source_path)
+            if not source.is_file():
+                return None
+            name = source.name or "file"
+            target = self.upload_dir / name
+            index = 1
+            while target.exists():                            # 同名就加个序号
+                target = self.upload_dir / ("%d_%s" % (index, name))
+                index += 1
+            shutil.copyfile(source, target)
+            record = self._file_info(target, source)
+            # 副本已经被删掉的旧记录顺手清掉
+            self.upload_records = [r for r in self.upload_records if Path(r["path"]).exists()]
+            self.upload_records.append(record)
+            self._write_upload_info()
+            return record
+        except Exception:
+            return None
+
+    def _write_upload_info(self):
+        """把《源文件信息.md》整个重写一遍(副本不见了的记录直接删掉)"""
+        self.upload_records = [r for r in self.upload_records if Path(r["path"]).exists()]
+        lines = [
+            "# 源文件信息",
+            "",
+            "> 每次用户上传文件时由程序写入/更新。",
+            "> 副本路径: 上传文件夹里的这份文件(读/看内容用这个);",
+            "> 原文件路径: 用户电脑上真正的文件(要修改/删除/移动原文件用这个);",
+            "> 如果信息和实际对不上(路径不存在 / 大小或 md5 变了), 按 [读]→[删]→[改]→[找]→[写] 纠正:",
+            "> 读这里 → 删掉不对的记录 → 改正信息 → 用 [find_path] 找到真实文件 → 写回这个文件;",
+            "> 文件确实不存在了, 就把那条记录删掉。",
+            "",
+        ]
+        for index, record in enumerate(self.upload_records, 1):
+            source = record.get("source") or ""
+            source_exists = "是" if source and Path(source).exists() else "否"
+            lines.append("## %d. %s" % (index, record["name"]))
+            lines.append("- 副本路径: %s" % record["path"])
+            lines.append("- 原文件路径: %s" % (source or "（未知）"))
+            lines.append("- 大小: %s" % record["size_text"])
+            lines.append("- 类型: %s" % record["type"])
+            lines.append("- 权限: %s" % record["permission"])
+            lines.append("- md5: %s" % record.get("md5", ""))
+            lines.append("- 上传时间: %s" % record.get("uploaded_at", ""))
+            lines.append("- 原文件还在: %s" % source_exists)
+            lines.append("")
+        try:
+            self.upload_info_file.write_text("\n".join(lines), encoding="utf-8")
+        except Exception:
+            pass
+
+    def describe_uploaded_files(self, file_paths):
+        """把这次要发的上传文件拼成一段给模型看的话(含 副本路径 和 原文件路径)"""
+        records_by_path = {str(Path(r["path"])): r for r in self.upload_records}
+        lines = []
+        for index, raw_path in enumerate(file_paths or [], 1):
+            record = records_by_path.get(str(Path(raw_path)))
+            if record is None:
+                record = self._file_info(Path(raw_path), None)
+            lines.append(
+                "%d. 文件名: %s\n   副本路径(读/看内容用这个): %s\n   原文件路径(改/删原文件用这个): %s\n"
+                "   大小: %s\n   类型: %s\n   权限: %s"
+                % (index, record["name"], record["path"], record.get("source") or "（未知）",
+                   record["size_text"], record["type"], record["permission"])
+            )
+        return (
+            "用户上传了 %d 个文件（程序已复制一份到上传文件夹，并在里面生成了《源文件信息.md》）：\n%s\n"
+            "上传文件夹: %s\n源文件信息: %s\n"
+            "读取/查看内容 → 直接用“副本路径”；要修改、删除、移动用户的原文件 → 用“原文件路径”（改副本没用，原文件不会变）。\n"
+            "这些信息可能过时：如果路径不存在或大小/md5 对不上，按 [读]→[删]→[改]→[找]→[写] 纠正"
+            "（读源文件信息 → 删掉不对的记录 → 改 → 用 [find_path] 找真实文件 → 写回）；文件不存在就把那条记录删掉。"
+            % (len(lines), "\n".join(lines), self.upload_dir, self.upload_info_file)
+        )
+
+    def pick_files(self):
+        """点“📎”按钮: 弹系统文件选择框, 选好的文件复制到上传文件夹并登记"""
+        try:
+            paths = _pick_files_dialog()
+        except Exception as e:
+            return {"ok": False, "error": "打开文件对话框失败: " + str(e)}
+        if paths is None:
+            return {"ok": False, "error": "打开文件对话框失败"}
+        files = []
+        for source in paths:
+            record = self.save_upload_file(source)
+            if record:
+                files.append(record)
+        return {"ok": True, "files": files}
 
 
 class UIHandler(BaseHTTPRequestHandler):
@@ -807,16 +1117,51 @@ class UIHandler(BaseHTTPRequestHandler):
             self.send_json(self.app.info())
         elif path == "/api/history":
             self.send_json({"messages": self.app.history(), "draft": self.app.draft})
+        elif path == "/api/background":
+            self.serve_background()
         elif path == "/api/logs":
             self.send_json({"logs": self.app.logs_list()})
         elif path == "/api/workspaces":
             self.send_json(self.app.workspaces_view())
+        elif path == "/api/update":
+            self.send_json({"status": self.app.update_snapshot()})
+        elif path == "/api/help":
+            self.send_json(self.app.help_view())
         elif path == "/api/settings":
             self.send_json(self.app.settings_view())
         elif path == "/api/events":
             self.serve_events()
         else:
             self.send_json({"ok": False, "error": "not found"}, status=404)
+
+    # ---------- 背景图 ----------
+    def serve_background(self):
+        """返回背景图: 用户设置过就用那张, 否则用默认的静态星空图"""
+        app = self.app
+        try:
+            with open(app.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+            background = setting_data.get("background_image") or ""
+        except Exception:
+            background = ""
+        if background:
+            background_path = Path(background)
+            if not background_path.is_absolute():
+                background_path = Path(app.setting_file_path).parent / background_path
+            if background_path.exists() and background_path.is_file():
+                content_type = mimetypes.guess_type(str(background_path))[0] or "image/jpeg"
+                try:
+                    data = background_path.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", content_type)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                except Exception:
+                    pass
+        self.send_file(get_web_dir() / "default_background.jpg", "image/jpeg")
 
     # ---------- SSE ----------
     def serve_events(self):
@@ -899,14 +1244,27 @@ class UIHandler(BaseHTTPRequestHandler):
                 return
             result = self.app.new_workspace(body.get("path", ""), body.get("title"))
             self.send_json(result, status=(200 if result.get("ok") else 400))
-        elif path == "/api/upload":
+        elif path == "/api/upload/pick":
+            self.read_body()
+            self.send_json(self.app.pick_files())
+        elif path == "/api/background":
             length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_UPLOAD_BYTES:
-                self.send_json({"ok": False, "error": "文件太大了"}, status=413)
+            if length <= 0 or length > MAX_BACKGROUND_BYTES:
+                self.send_json({"ok": False, "error": "图片太大或为空"}, status=413)
                 return
             data = self.read_body()
-            file_name = urllib.parse.unquote(self.headers.get("X-File-Name", "file"))
-            self.send_json(self.app.save_upload(file_name, data))
+            file_name = urllib.parse.unquote(self.headers.get("X-File-Name", "background"))
+            self.send_json(self.app.save_background(file_name, data))
+        elif path == "/api/background/reset":
+            self.read_body()
+            self.send_json(self.app.reset_background())
+        elif path == "/api/update":
+            self.read_body()
+            self.send_json(self.app.start_update())
+        elif path == "/api/update/check":
+            self.read_body()
+            threading.Thread(target=self.app.check_update, daemon=True).start()
+            self.send_json({"ok": True})
         else:
             self.send_json({"ok": False, "error": "not found"}, status=404)
 

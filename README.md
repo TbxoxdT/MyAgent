@@ -1,7 +1,7 @@
 # === encoding: utf-8 ===
 # === language and version: python 3.14.5 ===
 # === project name: my_agent ===
-# === version: v1.1.0 ===
+# === version: v1.1.1 ===
 
 # my_agent —— 一个自己搭的 AI Agent
 
@@ -17,11 +17,14 @@
 
 ## 一、现在能做什么
 
-- **图形界面**：网页版（HTML / CSS / JS，后端用 Python 标准库 http.server），顶栏切换「对话 / 调用链 / 设置 / 新对话」；左侧信息栏（模型 / 余额 / 记忆 / 上次消耗 / 刷新），右侧对话区，铺满窗口；调用链只记本次运行（思考 / 对话 / 工具 / 报错），关闭不保存
+- **图形界面**：网页版（HTML / CSS / JS，后端用 Python 标准库 http.server），顶栏切换「对话 / 调用链 / 设置 / 新对话 / 说明」；顶栏右边有更新按钮（启动时查 GitHub 最新 tag，有新版按钮变蓝显示「待更新」，否则白色「当前已是最新版本」，点一下自动更新）；说明页列出版本 / 设置的作用与改法 / 工具作用 / 当前版本更新内容；左侧信息栏（模型 / 余额 / 记忆 / 上次消耗 / 刷新），右侧对话区，铺满窗口；调用链只记本次运行（思考 / 对话 / 工具 / 报错），关闭不保存
 - **新对话**：打开程序先看到按时间变的问候语 + 输入框（早上好 / 中午好 / 下午好 / 晚上好）；发第一条消息才建新对话，先点老对话就直接打开它。「新对话」页把全部对话的标题排成资源管理器那样的网格，当前对话白框选中；每个对话单独一个记忆文件，放在 `memory/conversations/<对话id>.json`（main_memory.json 只留空数组给开机自检）；目录记录在 workspaces.json；`location` 和默认工作区目录都固定为程序根目录（BASE_PATH，设置页只显示）；在新对话界面不会自动发话
-- **9 个真实工具**：建文件,删文件,读文件,写文件,上网取正文,记录思考过程,找路径,使用powershell,创建docker容器环境
+- **背景图**：默认是静态星空紫图；「设置 → 外观」可以选本地图片当背景（存到程序目录的 `background/`），或一键恢复默认
+- **开机视频**：自检完成后后台全屏播放（强制最上层、只认 ESC、没有暂停/快进/倒放、播完自动关）；启动顺序是视频 → 主界面
+- **上传文件**：点 📎 弹系统文件选择框；上传文件夹里有《源文件信息.md》记着 副本路径 / 原文件路径 / 大小 / 类型 / 权限 / md5 / 上传时间；读用副本、改删原文件用原文件路径
+- **14 个真实工具**：`thinking` 记思考 / `creat_file` 建文件 / `delete_file` 删文件 / `read_file` 读文件 / `write_file` 写文件 / `go_internet` 上网取正文 / `run_file` 运行文件 / `get_now_time` 取时间 / `run_powershell` 跑 PowerShell / `creat_docker_env` 建 Docker 沙箱 / `find_path` 找路径 / `creat_image` 生图 / `look_image` 识图 / `take_screenshot` 截屏
 - **工具自动循环**：模型自己决定调哪个工具，最多连续 5 步，执行结果自动回填给模型
-- **跨对话记忆**：每轮对话落盘到 `memory/main_memory.json`，下次启动接着聊
+- **跨对话记忆**：每个对话单独一个记忆文件 `memory/conversations/<对话id>.json`，下次启动接着聊；发给模型的只有**对话记忆**（user + 最终 assistant 回复），工具调用和工具结果只存不发送，省 token
 - **三档权限**：高 / 普通 / 低，对应三套安全提示词，限制它能碰哪些文件
 - **两种人设风格**：工作 / 聊天，对应不同的性格提示词和温度（0.2 / 0.8）
 - **余额查询**：支持 DeepSeek 和 Kimi（其余服务商没有公开接口，会明确提示）
@@ -44,6 +47,7 @@ my_agent/
 │
 ├── function/                   底层功能, 一个文件一件事
 │   ├── power_on_self_test.py   开机自检
+│   ├── boot_video.py           开机视频(全屏置顶, ESC 退出)
 │   ├── sum_message.py          组装要发给模型的消息(提示词 + 记忆 + 用户输入)
 │   ├── send_data.py            唯一碰网络的地方(调模型), 顺便读温度
 │   ├── work.py                 工具调用循环
@@ -80,8 +84,9 @@ my_agent/
 ├── The_UI/                     网页版界面
 │   ├── UI_main.py              启动入口(起服务器 + 开浏览器)
 │   ├── web_server.py           后端(http.server + SSE 推送 + 空闲检测)
+│   ├── updater.py              自更新(查 GitHub 最新 tag / 下载 Release zip 替换程序)
 │   ├── workspace_store.py      工作区 / 对话(每个对话单独记忆)
-│   └── web/                    前端: index.html / style.css / app.js / marked.min.js / logo.png
+│   └── web/                    前端: index.html / style.css / app.js / marked.min.js / logo.png / default_background.jpg
 │
 ├── resources/                  出厂模板(首次运行复制到程序目录)
 │   ├── setting.json            默认设置(不含 location，程序自己写)
@@ -89,6 +94,8 @@ my_agent/
 │   ├── tool_calling.json       工具表
 │   ├── main_memory.json        空记忆(自检占位)
 │   ├── conversations/empty.json 新对话记忆模板
+│   ├── boot_video.mp4          开机视频
+│   ├── CHANGELOG.md            更新日志(给说明页读)
 │   └── logo_photo.ico / .jpg   图标
 │
 ├── memory/                     记忆
@@ -199,9 +206,15 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 | `delete_file` | `file_path` | 删文件（不能删文件夹） |
 | `read_file` | `file_path`, `encoding` | 读文件内容 |
 | `write_file` | `file_path`, `write_message`, `mode`, `encoding` | 写文件，默认 `a` 追加，`w` 覆盖 |
-| `find_file_path` | `directory`, `keyword`, `max_results` | 递归找文件，支持 `*.txt` 通配符 |
-| `find_dir_path` | `directory`, `keyword`, `max_results` | 递归找文件夹 |
 | `go_internet` | `url` | 抓网页并提取正文，支持传多个 URL |
+| `run_file` | `file_path`, `file_args`, `encoding` | 运行 `.exe/.bat/.py` 等文件（超时 20 秒） |
+| `get_now_time` | — | 取当前日期时间 |
+| `run_powershell` | `command` | 在 Windows 上执行单条 PowerShell 命令 |
+| `creat_docker_env` | `code_string` | 在 Docker 沙箱里执行 Python 代码 |
+| `find_path` | `directory`, `keyword`, `max_results` | 在目录里递归找文件 / 文件夹 |
+| `creat_image` | `save_file_path`, `prompt`, `size` | 调生图 API 生成图片 |
+| `look_image` | `image_path`, `prompt` | 调视觉模型看图 |
+| `take_screenshot` | `save_file_path`, `left`, `top`, `width`, `height`, `all_screens` | 截屏保存成图片 |
 
 加一个新工具需要动三处：写 `tool/xxx.py`、在 `tool_calling.json` 加一条说明、在 `work.py` 的 `tools_map` 里注册。
 
@@ -211,11 +224,14 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 
 | 文件 | 作用 | 谁写 |
 |---|---|---|
-| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` | 设置向导 / `person_system_prompt.py`（写温度） |
+| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` `auto_chat` `image_api` `background_image` | 设置向导 / 设置页 |
 | `total_system_prompt.json` | 三段提示词：`personality_system_prompt` `safe_system_prompt` `work_system_prompt` | 设置向导 + `system_prompt/` |
-| `tool_calling.json` | 工具说明书，一个数组，元素是 OpenAI tools 格式 | 手写 |
-| `memory/main_memory.json` | 对话记忆，一个**数组**，元素是消息或轮次标记 | `add_memory.py` |
+| `tool_calling.json` | 工具说明书，一个数组，元素是 OpenAI tools 格式（14 个工具） | 手写 |
+| `memory/main_memory.json` | 开机自检占位（空数组） | 首次运行 |
+| `memory/conversations/<对话id>.json` | 每个对话一个记忆文件，一个**数组**，元素是消息或轮次标记 | `add_memory.py` |
+| `workspaces.json` | 工作区 / 对话目录（标题、预览、当前对话） | `workspace_store.py` |
 | `memory/item_memory.md` | 临时思考区，`thinking` 工具读写 | 模型通过工具 |
+| `background/` | 用户设的背景图（`background.<扩展名>`） | 设置 → 外观 |
 | `use_journal.txt` | 启动日志，每次追加一行 | `write_use_journal.py` |
 
 ### 记忆是怎么分轮的
@@ -236,7 +252,7 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 好处：**一轮的开头和结尾是明确的**。以后要做"删掉最老的几轮"，整轮砍掉即可，
 不会出现"assistant 发了 tool_calls、后面的 tool 回复被切掉"这种会让 API 直接 400 的残局。
 
-组装上下文时（`sum_message.py`）会把两个标记过滤掉，所以模型看不到它们。
+组装上下文时（`sum_message.py`）会把两个标记过滤掉，所以模型看不到它们；同时**只发送对话记忆**（`user` 和最终的 `assistant` 回复），工具调用（带 `tool_calls` 的 assistant）和工具结果（`role: "tool"`）只留在文件里不发送，省 token。
 
 ---
 
