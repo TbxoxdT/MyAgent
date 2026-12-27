@@ -1254,6 +1254,9 @@ function renderUpdate(status) {
     button.title = "";
     if (status.updating) {
         button.textContent = status.message || "正在更新…";
+        if (status.message && status.message.indexOf("正在重启程序") !== -1) {
+            scheduleRestartHint();
+        }
     } else if (!status.checked) {
         button.textContent = "检查更新中…";
     } else if (status.error) {
@@ -1270,8 +1273,28 @@ function renderUpdate(status) {
     }
 }
 
-async function loadUpdate() {
-    try {
+let restartHintTimer = null;
+
+/* 点了更新、程序正在重启: 过一会儿旧页面连不上后台了, 给个提示 */
+function scheduleRestartHint() {
+    if (restartHintTimer) return;
+    restartHintTimer = setTimeout(async () => {
+        try {
+            const response = await fetch("/api/update", { cache: "no-store" });
+            if (response.ok) return;           // 程序还在跑, 不动
+        } catch (error) {
+            // 旧进程已经退出, 正常
+        }
+        const button = document.getElementById("update-btn");
+        if (button) {
+            button.classList.remove("available");
+            button.textContent = "没看到新窗口？请手动打开 MyAgent.exe";
+            button.title = "更新成功后新程序会自动启动；没起来的话手动打开程序目录里的 MyAgent.exe，更新过程记录在 update_log.txt";
+        }
+    }, 15000);
+}
+
+async function loadUpdate() {    try {
         const response = await fetch("/api/update");
         const data = await response.json();
         renderUpdate(data.status);

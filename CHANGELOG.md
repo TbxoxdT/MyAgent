@@ -1,5 +1,30 @@
 # 更新日志
 
+## v1.1.3 — 2026-12-27
+
+**更新方式改成“新版本文件夹” + skill 技能 + 临时记忆每个对话一个**
+
+### 更新 / 重启
+
+- 更新不再原地覆盖：在旧版的上一级建一个同级文件夹 `MyAgent-<新版本号>`，把新程序（`MyAgent.exe` + `_internal`）整份拷进去；等旧进程退出后，把旧版里的**用户数据**（除 `MyAgent.exe` / `_internal` 以外的所有东西：setting.json、total_system_prompt.json、memory、workspaces.json、background、avatar、downloads、use_journal.txt…）搬进新文件夹，再删掉旧文件夹，最后启动新文件夹里的程序
+- 用户数据没拷成功的话**不删旧文件夹**（留作备份），日志里会写出来
+- 更新过程每步写日志：新/旧文件夹的 `update_log.txt` + `%TEMP%\myagent_update_log.txt`（helper 启动、旧进程退出、拷数据、删旧版、启动新版）
+- 重启脚本：复制重试、`Start-Process` 显式 `-WindowStyle Normal`、失败也尽量把程序拉起来
+- 更新按钮会显示“新版本在 MyAgent-x.y.z 文件夹”；点更新后 15 秒连不上后台，旧页面会提示“没看到新窗口？请手动打开 MyAgent.exe”
+- 修了之前“更新完重启没用”的问题（那次是 helper 静默失败，现在有重试 + 日志）
+
+### skill（技能说明书）
+
+- `skill/` 文件夹里的 4 篇提示重写成正式 md 技能：`about_file`（文件操作）、`coding`（写代码 / 脚本）、`get_agent_message`（查自身文件夹 / 系统信息）、`powershell`（`[run_powershell]` 的使用规范）；每篇有“简介 / 什么时候读 / 正文”
+- 新增工具 **`read_skill`**（现在 15 个工具）：不传名字列出所有 skill（名字 + 简介），传名字返回全文；找 skill 时先看 程序目录\skill（可自己放 / 改），再看打包进去的
+- `work` 提示词新增 **[关于 skill]** 一栏：什么时候读哪个（改文件→about_file、写代码→coding、查系统信息→get_agent_message、用 run_powershell 前→powershell），以及怎么列出 / 读取
+- 打包时把 `skill/` 一起带上（`_internal\skill`）
+
+### 临时记忆
+
+- `[thinking]` 读写的那份临时记忆改成**每个对话单独一个**：`memory\conversations\item_memory\<对话id>.md`（和对话记忆文件在一起）；读不存在的文件不再报错；读完清空照旧
+- 旧的共享文件 `memory\item_memory.md` 保留（只作为单独调用工具时的兜底）
+
 ## v1.1.2 — 2026-12-27
 
 **头像、人设可改 + 爬虫工具 + 单轮工具上限可调**

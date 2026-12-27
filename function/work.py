@@ -22,6 +22,7 @@ from tool.creat_docker_env import creat_docker_env
 from tool.creat_image_tool import creat_image
 from tool.look_image_tool import look_image
 from tool.get_desktop import take_screenshot
+from tool.read_skill_tool import read_skill
 
 # 工具名 -> 界面上显示的"正在干什么"
 TOOL_STATUS_TEXT = {    
@@ -38,7 +39,8 @@ TOOL_STATUS_TEXT = {
     "creat_docker_env": "正在创建docker容器环境",
     "creat_image": "正在生成图片",
     "look_image": "正在识别图片",
-    "take_screenshot": "正在截图"
+    "take_screenshot": "正在截图",
+    "read_skill": "正在加载skill"
 }
 
 
@@ -105,7 +107,8 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
         "creat_docker_env": creat_docker_env,
         "creat_image": creat_image,
         "look_image": look_image,
-        "take_screenshot": take_screenshot
+        "take_screenshot": take_screenshot,
+        "read_skill": read_skill
     }
 
     thinking_history = []          # 工具调用过程中各段的思考, 最后一起给界面显示

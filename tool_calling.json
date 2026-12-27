@@ -384,5 +384,21 @@
                 "required": []
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_skill",
+            "description": "读 skill(技能说明书)。skill 里放着做某类事的固定做法 / 规范。不传 skill_name 会列出所有 skill 的名字和简介; 传入名字就返回那篇 skill 的全文。要改/读文件、写代码、查系统信息、用 run_powershell 之前, 先看看有没有对应的 skill, 有就先读一遍再按它做。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "skill_name": {
+                        "type": "string",
+                        "description": "要读的 skill 名字(例如 powershell / about_file / coding / get_agent_message); 不传或传空就列出所有可用的 skill"
+                    }
+                }
+            }
+        }
     }
 ]

@@ -12,15 +12,17 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
 
 REPO = "TbxoxdT/MyAgent"
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 
 API_URL = "https://api.github.com/repos/" + REPO
 TAGS_URL = API_URL + "/tags"
@@ -122,29 +124,87 @@ def _extract_program_dir(zip_path, extract_dir):
     return None
 
 
-def _apply_windows(program_dir, cleanup_dir):
-    """写一个隐藏的 PowerShell 脚本: 等当前进程退出 -> 覆盖程序文件 -> 重新启动"""
-    app_dir = Path(sys.executable).resolve().parent
+def _log_line(text):
+    """更新过程的日志(先写一份到 %TEMP%, 重启脚本会接着往里写)"""
+    try:
+        log = Path(tempfile.gettempdir()) / "myagent_update_log.txt"
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " [python] " + str(text) + "\n")
+    except Exception:
+        pass
+
+
+def _apply_windows(old_dir, new_dir, cleanup_dir):
+    """写一个隐藏的 PowerShell 脚本:
+
+    等旧进程退出 -> 把旧版里的用户数据拷到新版文件夹 -> 删掉旧版文件夹 -> 启动新版
+
+    新版本文件夹和旧版在同一级, 名字是 MyAgent-<版本号>(apply_update 里已经建好、
+    新程序也拷进去了)。每一步都写日志(旧目录/新目录的 update_log.txt + %TEMP%)。
+    """
     pid = os.getpid()
+    temp_log = Path(tempfile.gettempdir()) / "myagent_update_log.txt"
+    old_log = Path(old_dir) / "update_log.txt"
+    new_log = Path(new_dir) / "update_log.txt"
 
     def quote(path):
         return "'" + str(path).replace("'", "''") + "'"
 
-    script = (
-        "while (Get-Process -Id %d -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }\n"
-        "Start-Sleep -Milliseconds 600\n"
-        "Copy-Item -Path %s -Destination %s -Recurse -Force -ErrorAction Stop\n"
-        "Start-Process -FilePath %s -WorkingDirectory %s\n"
-        "Start-Sleep -Seconds 3\n"
-        "Remove-Item -LiteralPath %s -Recurse -Force -ErrorAction SilentlyContinue\n"
-    ) % (
-        pid,
-        quote(str(program_dir / "*")),
-        quote(str(app_dir)),
-        quote(str(app_dir / "MyAgent.exe")),
-        quote(str(app_dir)),
-        quote(str(cleanup_dir)),
-    )
+    logs = ", ".join([quote(str(old_log)), quote(str(new_log)), quote(str(temp_log))])
+    script = "\n".join([
+        "$ErrorActionPreference = 'Continue'",
+        "$logFiles = @(" + logs + ")",
+        "function Log([string]$m) {",
+        "    $line = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m",
+        "    foreach ($f in $logFiles) { try { Add-Content -LiteralPath $f -Value $line -Encoding UTF8 } catch {} }",
+        "}",
+        "Log 'update helper started, waiting for pid %d'" % pid,
+        "while (Get-Process -Id %d -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }" % pid,
+        "Start-Sleep -Milliseconds 800",
+        "Log 'old process exited, copying user data to new folder'",
+        "$old = " + quote(str(old_dir)),
+        "$new = " + quote(str(new_dir)),
+        "$dataCopyFailed = $false",
+        "try {",
+        "    foreach ($item in (Get-ChildItem -LiteralPath $old -Force)) {",
+        "        if ($item.Name -eq '_internal' -or $item.Name -eq 'MyAgent.exe') { continue }",
+        "        try {",
+        "            Copy-Item -LiteralPath $item.FullName -Destination $new -Recurse -Force -ErrorAction Stop",
+        "        } catch {",
+        "            $dataCopyFailed = $true",
+        "            Log ('copy item failed: ' + $item.Name + ' : ' + $_.Exception.Message)",
+        "        }",
+        "    }",
+        "    Log 'user data copied'",
+        "} catch {",
+        "    $dataCopyFailed = $true",
+        "    Log ('user data copy failed: ' + $_.Exception.Message)",
+        "}",
+        "if ($dataCopyFailed) {",
+        "    Log 'DATA COPY HAD FAILURES -> keep old folder as backup'",
+        "} else {",
+        "    for ($i = 1; $i -le 8; $i++) {",
+        "        try {",
+        "            Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction Stop",
+        "            Log ('old folder removed (try ' + $i + ')')",
+        "            break",
+        "        } catch {",
+        "            Log ('remove old failed (try ' + $i + '): ' + $_.Exception.Message)",
+        "            Start-Sleep -Milliseconds 900",
+        "        }",
+        "    }",
+        "}",
+        "Log 'starting new app'",
+        "try {",
+        "    Start-Process -FilePath " + quote(str(Path(new_dir) / "MyAgent.exe")) + " -WorkingDirectory " + quote(str(new_dir)) + " -WindowStyle Normal",
+        "    Log 'start command sent'",
+        "} catch {",
+        "    Log ('start failed: ' + $_.Exception.Message)",
+        "}",
+        "Start-Sleep -Seconds 3",
+        "try { Remove-Item -LiteralPath " + quote(str(cleanup_dir)) + " -Recurse -Force -ErrorAction SilentlyContinue } catch {}",
+        "Log 'helper done'",
+    ])
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     creation_flags = 0
     if hasattr(subprocess, "CREATE_NO_WINDOW"):
@@ -154,7 +214,7 @@ def _apply_windows(program_dir, cleanup_dir):
     subprocess.Popen(
         ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
         creationflags=creation_flags,
-        cwd=str(app_dir),
+        cwd=str(Path(old_dir).parent),      # 不能是旧目录, 不然删旧目录会失败
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -216,9 +276,33 @@ def apply_update(tag, on_message=None, on_percent=None):
         if program_dir is None:
             return {"ok": False, "error": "更新包里没有找到 MyAgent.exe"}
 
+        # 新版本不和旧版混在一起: 在旧版的上一级建一个同级文件夹, 名字用新版本号
+        # (例如 MyAgent-1.1.3), 新程序整份拷进去; 旧版里的用户数据由重启脚本拷过来。
+        app_dir = Path(sys.executable).resolve().parent
+        parent = app_dir.parent
+        version = str(tag or "").strip().lstrip("vV") or "new"
+        target_name = "MyAgent-" + version
+        target_dir = parent / target_name
+        if target_dir == app_dir:
+            target_dir = parent / (target_name + "-new")
+        if target_dir.exists():
+            shutil.rmtree(target_dir, ignore_errors=True)
+        if target_dir.exists():
+            target_dir = parent / (target_name + "_" + str(int(time.time())))
+        target_dir.mkdir(parents=True, exist_ok=True)
+        _log_line("新版本文件夹: " + str(target_dir))
+        for item in program_dir.iterdir():
+            target = target_dir / item.name
+            if item.is_dir():
+                shutil.copytree(item, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(item, target)
+        _log_line("新程序已放好, 等旧进程退出后拷数据、删旧版、启动新版")
+
         say("正在准备重启…")
-        _apply_windows(program_dir, temp_dir)
-        return {"ok": True, "needs_restart": True, "message": "更新完成，正在重启程序…"}
+        _apply_windows(app_dir, target_dir, temp_dir)
+        return {"ok": True, "needs_restart": True,
+                "message": "更新完成，正在重启程序…（新版本在 %s 文件夹）" % target_dir.name}
     except Exception as e:
         return {"ok": False, "error": "更新失败: " + str(e)}
 

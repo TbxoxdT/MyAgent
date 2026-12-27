@@ -1,7 +1,7 @@
 # === encoding: utf-8 ===
 # === language and version: python 3.14.5 ===
 # === project name: my_agent ===
-# === version: v1.1.2 ===
+# === version: v1.1.3 ===
 
 # my_agent —— 一个自己搭的 AI Agent
 
@@ -22,7 +22,8 @@
 - **背景图**：默认是静态星空紫图；「设置 → 外观」可以选本地图片当背景（存到程序目录的 `background/`），或一键恢复默认
 - **开机视频**：自检完成后后台全屏播放（强制最上层、只认 ESC、没有暂停/快进/倒放、播完自动关）；启动顺序是视频 → 主界面
 - **上传文件**：点 📎 弹系统文件选择框；上传文件夹里有《源文件信息.md》记着 副本路径 / 原文件路径 / 大小 / 类型 / 权限 / md5 / 上传时间；读用副本、改删原文件用原文件路径
-- **14 个真实工具**：`thinking` 记思考 / `creat_file` 建文件 / `delete_file` 删文件 / `read_file` 读文件 / `write_file` 写文件 / `go_internet` 爬网页（文本 / 链接 / 图片 / 视频 / 文件） / `run_file` 运行文件 / `get_now_time` 取时间 / `run_powershell` 跑 PowerShell / `creat_docker_env` 建 Docker 沙箱 / `find_path` 找路径 / `creat_image` 生图 / `look_image` 识图 / `take_screenshot` 截屏
+- **15 个真实工具**：`thinking` 记思考 / `creat_file` 建文件 / `delete_file` 删文件 / `read_file` 读文件 / `write_file` 写文件 / `go_internet` 爬网页（文本 / 链接 / 图片 / 视频 / 文件） / `run_file` 运行文件 / `get_now_time` 取时间 / `run_powershell` 跑 PowerShell / `creat_docker_env` 建 Docker 沙箱 / `find_path` 找路径 / `creat_image` 生图 / `look_image` 识图 / `take_screenshot` 截屏 / `read_skill` 读 skill
+- **skill（技能说明书）**：`skill/` 文件夹里放着做某类事的固定做法和规范（`about_file` 文件操作 / `coding` 写代码 / `get_agent_message` 查自身文件夹和系统信息 / `powershell` PowerShell 使用规范），模型做事前先 `read_skill` 读；work 提示词里写了什么时候该读哪个
 - **头像 / 人设**：设置里可以分别给「模型头像 / 用户头像」选图片（圆形显示，带裁剪框，默认 logo）；「用户提示词（人设）」也能在设置里改；「单轮工具调用上限」同样可调
 - **工具自动循环**：模型自己决定调哪个工具，最多连续 5 步，执行结果自动回填给模型
 - **跨对话记忆**：每个对话单独一个记忆文件 `memory/conversations/<对话id>.json`，下次启动接着聊；发给模型的只有**对话记忆**（user + 最终 assistant 回复），工具调用和工具结果只存不发送，省 token
@@ -63,14 +64,21 @@ my_agent/
 │   └── show_error.py           把异常转成一句人话
 │
 ├── tool/                       模型可以调用的工具
-│   ├── thinking_tool.py        读写思考过程
+│   ├── thinking_tool.py        读写思考过程(临时记忆, 每个对话一个)
 │   ├── creat_file_tool.py      建空文件(不覆盖)
 │   ├── delete_file_tool.py     删文件
 │   ├── read_file_tool.py       读文件
 │   ├── write_file_tool.py      写 / 追加文件
 │   ├── find_file_path.py       递归找文件
 │   ├── find_dir_path.py        递归找文件夹
-│   └── go_internet_tool.py     抓网页正文
+│   ├── go_internet_tool.py     爬网页(文本 / 链接 / 图片 / 视频 / 文件)
+│   └── read_skill_tool.py      读 skill(技能说明书)
+│
+├── skill/                      skill(技能说明书), 模型做某类事前先 [read_skill] 读
+│   ├── about_file.md           文件操作的固定做法
+│   ├── coding.md               写代码 / 写脚本的习惯
+│   ├── get_agent_message.md    查自身文件夹 / 系统信息
+│   └── powershell.md           [run_powershell] 的使用规范
 │
 ├── system_prompt/              三段提示词的"拼装车间"
 │   ├── system_prompt_main.py   入口: 依次调用下面三个
@@ -96,13 +104,12 @@ my_agent/
 │   ├── main_memory.json        空记忆(自检占位)
 │   ├── conversations/empty.json 新对话记忆模板
 │   ├── boot_video.mp4          开机视频
-│   ├── CHANGELOG.md            更新日志(给说明页读)
-│   └── logo_photo.ico / .jpg   图标
+│   ├── CHANGELOG.md            更新日志(给说明页读)│   └── logo_photo.ico / .jpg   图标
 │
 ├── memory/                     记忆
 │   ├── main_memory.json        开机自检用的空占位(真正的对话记忆在 conversations/)
 │   ├── conversations/          每个对话一个 <对话id>.json
-│   ├── item_memory.md          临时思考(thinking 工具读写)
+│   ├── conversations/item_memory/<对话id>.md  临时思考, 每个对话一个 (thinking 工具读写)
 │   └── forever_memory.md       长期记忆(预留)
 │
 └── development_words/          开发笔记、规范、架构草图
@@ -202,12 +209,13 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 
 | 工具名 | 参数 | 作用 |
 |---|---|---|
-| `thinking` | `use_mod`(read/write), `thinking_text` | 把思考过程写进 `memory/item_memory.md` 或读出来 |
+| `thinking` | `use_mod`(read/write), `thinking_text` | 把思考过程写进这个对话的临时记忆 `memory/conversations/item_memory/<对话id>.md` 或读出来（每个对话单独一个） |
 | `creat_file` | `file_path`, `encoding` | 建一个空文件，**绝不覆盖**已有文件 |
 | `delete_file` | `file_path` | 删文件（不能删文件夹） |
 | `read_file` | `file_path`, `encoding` | 读文件内容 |
 | `write_file` | `file_path`, `write_message`, `mode`, `encoding` | 写文件，默认 `a` 追加，`w` 覆盖 |
 | `go_internet` | `url`, `types`, `save_dir`, `max_files`, `max_size_mb`, `text_limit` | 爬网页（带简单反爬绕过：换 UA / 补 Referer / 重试）：文本、超链接返回给模型；图片 / 视频 / 其它文件保存到 `save_dir`（默认程序目录 `downloads`），只报成功没有和路径，不把二进制内容发给模型 |
+| `read_skill` | `skill_name` | 读 `skill/` 里的 skill；不传名字就列出所有 skill（名字 + 简介），传名字返回全文 |
 | `run_file` | `file_path`, `file_args`, `encoding` | 运行 `.exe/.bat/.py` 等文件（超时 20 秒） |
 | `get_now_time` | — | 取当前日期时间 |
 | `run_powershell` | `command` | 在 Windows 上执行单条 PowerShell 命令 |
@@ -231,7 +239,7 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 | `memory/main_memory.json` | 开机自检占位（空数组） | 首次运行 |
 | `memory/conversations/<对话id>.json` | 每个对话一个记忆文件，一个**数组**，元素是消息或轮次标记 | `add_memory.py` |
 | `workspaces.json` | 工作区 / 对话目录（标题、预览、当前对话） | `workspace_store.py` |
-| `memory/item_memory.md` | 临时思考区，`thinking` 工具读写 | 模型通过工具 |
+| `memory/conversations/item_memory/<对话id>.md` | 临时思考区，每个对话单独一个，`thinking` 工具读写 | 模型通过工具 |
 | `background/` | 用户设的背景图（`background.<扩展名>`） | 设置 → 外观 |
 | `avatar/` | 用户设的头像（`model.<扩展名>` / `user.<扩展名>`） | 设置 → 外观 |
 | `use_journal.txt` | 启动日志，每次追加一行 | `write_use_journal.py` |

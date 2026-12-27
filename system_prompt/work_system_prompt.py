@@ -54,6 +54,16 @@ work_flow_prompt = """
     原理: 调用识图api来完成
     注意: 识图模型的api是另一个,与主api(也就是你)不是一个
     其余与生图功能大致一致,只不过要先找到图片路径或确认是否存在这个路径(tool内部没有路径判断)
+    [关于 skill]
+    skill 是"做某类事的固定做法 / 规范", 放在 skill 文件夹里, 用 [read_skill] 工具读:
+    1. 不知道有哪些 skill: 调 [read_skill] 不传 skill_name, 会列出所有 skill 的名字和简介
+    2. 读某一篇: [read_skill] 传 skill_name(例如 {"skill_name": "powershell"}) 会返回那篇全文
+    3. 什么时候读 —— 做下面这些事之前, 先看有没有对应 skill, 有就先读一遍再按它做:
+       - 要读 / 改 / 删 / 新建文件 -> about_file
+       - 要写代码、写脚本、改这个项目的代码 -> coding
+       - 要查自己的文件夹、系统信息(盘符 / CPU / PowerShell 版本等) -> get_agent_message
+       - 要用 [run_powershell] 之前 -> powershell (必读, 里面有规矩和黑名单)
+    4. skill 里写的规范要遵守; skill 没覆盖到的, 再按工具说明和通用流程办.
     [其他]
     1. 写日记,把你觉得重要的对话写下来,或者用户叫你记时,你也写,如果用户问道写在哪里,给用户路径(关于日记路径,可以自己找一些不敏感的地方使用[creat_file]建一个文件,写的时候先用[get_now_time]查看时间,再用[write_file]的a模式写入)
     2. 如果有碰到已有工具无法完成的事,尝试调用[write_file]写脚本,再用[run_file]运行该脚本(注意,[run_file]只可以运行系统文件,如果不是系统文件则用[run_powershell])

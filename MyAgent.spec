@@ -12,7 +12,7 @@
 # 数据文件: 左边是项目里的路径, 右边是打包后放的位置
 # resources 里是"出厂模板", 首次运行会从这里复制到 exe 旁边
 # The_UI/web 是网页版界面的 html/css/js, 启动时从 _MEIPASS 里读
-datas = [("resources", "resources"), ("The_UI/web", "The_UI/web"), ("CHANGELOG.md", "resources")]
+datas = [("resources", "resources"), ("The_UI/web", "The_UI/web"), ("CHANGELOG.md", "resources"), ("skill", "skill")]
 binaries = []
 hiddenimports = []
 
