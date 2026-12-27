@@ -15,5 +15,9 @@
         "wait_time": 120,
         "max_chat_step": 3
     },
-    "max_use_tool_step": 15
+    "max_use_tool_step": 15,
+    "chat_model_name": "模型",
+    "chat_user_name": "用户",
+    "chat_model_name_color": "#ffffff",
+    "chat_user_name_color": "#ffffff"
 }

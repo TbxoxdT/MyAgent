@@ -108,7 +108,10 @@
                 </div>
                 <div class="set-row">
                     <div><div class="set-label">API Key</div><div class="set-desc">存在系统凭据库里，不写进设置文件</div></div>
-                    <span id="set-api-key" class="set-static">…</span>
+                    <div class="bg-actions">
+                        <span id="set-api-key" class="set-static">…</span>
+                        <button id="set-api-key-btn" class="btn secondary" type="button">设置</button>
+                    </div>
                 </div>
                 <div class="set-row">
                     <div><div class="set-label">是否已完成初始化</div><div class="set-desc">对应 setting.json 的 had_setting</div></div>
@@ -219,6 +222,20 @@
                         <input id="avatar-user-input" type="file" accept="image/*" hidden>
                     </div>
                 </div>
+                <div class="set-row">
+                    <div><div class="set-label">模型名字</div><div class="set-desc">显示在模型头像上方（字号和「思考」一样，默认白色）</div></div>
+                    <div class="bg-actions">
+                        <input id="set-model-name" class="set-input small" type="text" placeholder="模型">
+                        <input id="set-model-name-color" class="set-color" type="color" value="#ffffff" title="名字颜色">
+                    </div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">用户名字</div><div class="set-desc">显示在用户头像上方（颜色默认白色）</div></div>
+                    <div class="bg-actions">
+                        <input id="set-user-name" class="set-input small" type="text" placeholder="用户">
+                        <input id="set-user-name-color" class="set-color" type="color" value="#ffffff" title="名字颜色">
+                    </div>
+                </div>
             </div>
         </section>
     </div>
@@ -257,6 +274,18 @@
                 <div class="help-title">这个版本的更新内容</div>
                 <div id="help-changelog" class="help-changelog"></div>
             </div>
+        </div>
+    </div>
+</div>
+
+<div id="apikey-dialog" class="crop-dialog" hidden>
+    <div class="crop-box">
+        <div class="help-title">设置 API Key</div>
+        <div class="crop-tip">存进系统凭据库（不写进 setting.json），保存后立刻生效</div>
+        <input id="apikey-input" class="set-input apikey-input" type="password" placeholder="sk-..." autocomplete="off">
+        <div class="crop-actions">
+            <button id="apikey-cancel" class="btn secondary" type="button">取消</button>
+            <button id="apikey-save" class="btn primary" type="button">保存</button>
         </div>
     </div>
 </div>

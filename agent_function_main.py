@@ -1,6 +1,7 @@
 #===== 第三方库 =====
 import json
 import os
+import time
 
 #===== function =====
 from function.show_error import show_error_msg
@@ -61,11 +62,11 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
             add_memory_msg=INSULATION_CMD
         )
 
-        # 将用户发来的信息存进历史记录里面
+        # 将用户发来的信息存进历史记录里面(顺便记一下时间, 界面在用户气泡右下角显示)
         add_memory(
             func_name=func_name, 
             memory_file_path=memory_file_path, 
-            add_memory_msg={"role": "user", "content": message}
+            add_memory_msg={"role": "user", "content": message, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
         )
 
         # 获得历史记忆和tool_call

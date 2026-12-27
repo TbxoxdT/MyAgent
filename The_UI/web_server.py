@@ -79,7 +79,7 @@ def strip_default_prompt_blocks(text):
 SETTINGS_HELP = [
     {"name": "模型", "desc": "对话用哪个模型，比如 deepseek-chat。想改：直接改「常规」里的这一栏，点右上角「保存」。"},
     {"name": "接口地址", "desc": "OpenAI 兼容的 base_url。想改：改这一栏 → 保存。"},
-    {"name": "API Key", "desc": "存在 Windows 凭据管理器里（服务名 my_agent），不写进 setting.json。想换 Key：把 setting.json 里的 had_setting 改成 false，再重新启动，会重新走一遍设置向导。"},
+    {"name": "API Key", "desc": "存在 Windows 凭据管理器里（服务名 my_agent），不写进 setting.json。想换 Key：点这一栏的「设置」按钮直接填新的，存完立刻生效（也可以把 had_setting 改成 false 再重启、重新走设置向导）。"},
     {"name": "是否已完成初始化", "desc": "对应 setting.json 的 had_setting；为 false 时启动会弹设置向导。"},
     {"name": "用途", "desc": "「工作」偏执行任务，「聊天」偏闲聊。想改：改下拉框 → 保存（保存后会马上重新生成系统提示词）。"},
     {"name": "权限", "desc": "高权限 / 普通权限 / 低权限，影响给模型的安全规则。想改：改下拉框 → 保存（同样会重新生成系统提示词）。"},
@@ -90,7 +90,7 @@ SETTINGS_HELP = [
     {"name": "时区", "desc": "当前时区，例如 UTC+8，给工具和提示词用。想改：改这一栏 → 保存。"},
     {"name": "视觉模型", "desc": "单独的识图模型（地址 / 模型名 / Key）。想启用：勾上「启用视觉模型」并填好地址、模型名 → 保存；视觉模型的 Key 存在凭据库里（image_agent），要换也是重新走设置向导。"},
     {"name": "自动发话", "desc": "空闲多少秒没说话 AI 会主动发一句，发满次数后再沉默同样时间就自动关闭。想改：改数字 → 保存。"},
-    {"name": "外观", "desc": "背景图：点「选择图片」挑一张本地图（存到程序目录的 background/ 里），点「恢复默认」回到默认星空图；模型头像 / 用户头像：同样可以选图片（圆形显示），选完会弹裁剪框，拖动图片 / 滚轮缩放选好范围再点确定；默认是这个 logo。"},
+    {"name": "外观", "desc": "背景图：点「选择图片」挑一张本地图（存到程序目录的 background/ 里），点「恢复默认」回到默认星空图；模型头像 / 用户头像：同样可以选图片（圆形显示），选完会弹裁剪框，拖动图片 / 滚轮缩放选好范围再点确定；默认是这个 logo。模型名字 / 用户名字：显示在各自头像上方（字号和「思考」一样 = 13px），名字和颜色都能改，颜色默认白色。"},
     {"name": "设置文件", "desc": "这些设置都存在程序目录的 setting.json 里；也可以直接改这个文件再重启程序。API Key 不在这里，在系统凭据管理器里。"},
 ]
 
@@ -361,7 +361,10 @@ class WebApp:
             if role == "assistant" and pending_thinking:
                 content = "".join(pending_thinking) + content
                 pending_thinking = []
-            messages.append({"role": role, "content": content})
+            message = {"role": role, "content": content}
+            if role == "user" and item.get("time"):
+                message["time"] = item.get("time")
+            messages.append(message)
         return messages[-MAX_HISTORY_MESSAGES:]
 
     def parse_balance(self, balance_text):
@@ -558,6 +561,33 @@ class WebApp:
         return ""
 
     # ---------- 设置页 ----------
+    def ui_style(self):
+        """聊天区要用的界面设置: 头像上方的名字 / 颜色"""
+        try:
+            with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+        except Exception:
+            setting_data = {}
+        return {
+            "model_name": setting_data.get("chat_model_name") or "模型",
+            "user_name": setting_data.get("chat_user_name") or "用户",
+            "model_color": setting_data.get("chat_model_name_color") or "#ffffff",
+            "user_color": setting_data.get("chat_user_name_color") or "#ffffff",
+        }
+
+    def save_api_key(self, api_key):
+        """设置页"设置"按钮填的新 API Key: 存进系统凭据库, 立刻生效"""
+        try:
+            key = str(api_key or "").strip()
+            if not key:
+                return {"ok": False, "error": "API Key 不能为空"}
+            import keyring
+            keyring.set_password("my_agent", "api_key", key)
+            self.api_key = key
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     def settings_view(self):
         """设置页要的数据: setting.json 的内容 + 凭据库里有没有 key"""
         try:
@@ -669,6 +699,20 @@ class WebApp:
         personality = payload.get("personality")
         if personality is not None:
             personality = str(personality).strip()
+
+        # 聊天区: 头像上方的名字和颜色(颜色必须是 #rrggbb, 不对就用白色)
+        def _clean_color(value, default="#ffffff"):
+            value = str(value or "").strip()
+            return value if re.match(r"^#[0-9a-fA-F]{6}$", value) else default
+
+        chat_model_name = str(payload.get("chat_model_name", data.get("chat_model_name", "模型")) or "模型").strip()[:20] or "模型"
+        chat_user_name = str(payload.get("chat_user_name", data.get("chat_user_name", "用户")) or "用户").strip()[:20] or "用户"
+        chat_model_color = _clean_color(payload.get("chat_model_name_color", data.get("chat_model_name_color")))
+        chat_user_color = _clean_color(payload.get("chat_user_name_color", data.get("chat_user_name_color")))
+        data["chat_model_name"] = chat_model_name
+        data["chat_user_name"] = chat_user_name
+        data["chat_model_name_color"] = chat_model_color
+        data["chat_user_name_color"] = chat_user_color
 
         try:
             with open(self.setting_file_path, "w", encoding="utf-8") as f:
@@ -1254,6 +1298,8 @@ class UIHandler(BaseHTTPRequestHandler):
             self.send_json(self.app.help_view())
         elif path == "/api/settings":
             self.send_json(self.app.settings_view())
+        elif path == "/api/ui":
+            self.send_json(self.app.ui_style())
         elif path == "/api/events":
             self.serve_events()
         else:
@@ -1366,6 +1412,14 @@ class UIHandler(BaseHTTPRequestHandler):
                 self.send_json({"ok": False, "error": "请求格式不对"}, status=400)
                 return
             result = self.app.save_settings(body)
+            self.send_json(result, status=(200 if result.get("ok") else 400))
+        elif path == "/api/settings/api-key":
+            try:
+                body = json.loads(self.read_body().decode("utf-8") or "{}")
+            except Exception:
+                self.send_json({"ok": False, "error": "请求格式不对"}, status=400)
+                return
+            result = self.app.save_api_key(body.get("api_key", ""))
             self.send_json(result, status=(200 if result.get("ok") else 400))
         elif path == "/api/workspaces/switch":
             try:

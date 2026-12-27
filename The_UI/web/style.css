@@ -300,6 +300,60 @@ body {
     background: rgba(8, 7, 22, 0.6);
 }
 
+/* 头像 + 头像上方的名字 */
+.msg-side {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-width: 90px;
+}
+
+.msg-side .avatar {
+    margin-top: 0;
+}
+
+.avatar-name {
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;          /* 和「思考」的字号一致 */
+    line-height: 1.2;
+    color: #ffffff;
+}
+
+/* 用户气泡右下角: 时间 + 复制按钮 */
+.msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.msg-time {
+    font-size: 12px;
+    color: var(--muted);
+    user-select: none;
+}
+
+.set-color {
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: var(--input-bg);
+    cursor: pointer;
+}
+
+.apikey-input {
+    flex: 0 0 auto;
+    max-width: 100%;
+    width: 280px;
+    margin: 10px 0 2px;
+}
+
 .avatar-preview {
     width: 32px;
     height: 32px;
@@ -380,10 +434,12 @@ details.tool-log .tool-body p:last-child {
     margin-bottom: 0;
 }
 
-/* 复制按钮 */
+/* 复制按钮(图标, 悬停提示"复制") */
 .copy-btn {
-    align-self: flex-start;
-    padding: 2px 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 6px;
     font-size: 12px;
     color: var(--muted);
     background: transparent;
@@ -392,7 +448,12 @@ details.tool-log .tool-body p:last-child {
     cursor: pointer;
 }
 
+.msg-content > .copy-btn {
+    align-self: flex-start;
+}
+
 .copy-btn:hover { color: var(--text); border-color: rgba(110, 150, 255, 0.6); }
+.copy-btn.copied { color: #7ee787; border-color: rgba(126, 231, 135, 0.55); }
 
 /* Markdown 内容样式 */
 .bubble p { margin: 0 0 8px 0; }

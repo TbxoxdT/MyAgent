@@ -30,6 +30,12 @@ const state = {
     logFilter: "all",    // 调用链当前筛选的类型
     draft: false,        // 是不是在"新对话"界面(还没聊)
     avatarVersion: 0,    // 头像换过就加时间戳, 让浏览器重新拉图
+    chatStyle: {         // 头像上方的名字 / 颜色(从 /api/ui 读)
+        model_name: "模型",
+        user_name: "用户",
+        model_color: "#ffffff",
+        user_color: "#ffffff",
+    },
 };
 
 /* ---------- 小工具 ---------- */
@@ -185,14 +191,70 @@ function avatarSrc(kind) {
     return "/api/avatar/" + kind + "?t=" + (state.avatarVersion || 0);
 }
 
+function avatarName(kind) {
+    return kind === "model" ? (state.chatStyle.model_name || "模型") : (state.chatStyle.user_name || "用户");
+}
+
+function avatarColor(kind) {
+    return kind === "model" ? (state.chatStyle.model_color || "#ffffff") : (state.chatStyle.user_color || "#ffffff");
+}
+
+/* 头像上面那行名字(字号跟「思考」一样), 颜色可以设置, 默认白色 */
 function createAvatar(kind) {
+    const side = document.createElement("div");
+    side.className = "msg-side";
+    const nameEl = document.createElement("div");
+    nameEl.className = "avatar-name";
+    nameEl.dataset.avatarName = kind;
+    nameEl.textContent = avatarName(kind);
+    nameEl.style.color = avatarColor(kind);
     const img = document.createElement("img");
     img.className = "avatar avatar-" + kind;
     img.dataset.avatarKind = kind;
     img.src = avatarSrc(kind);
     img.alt = "";
     img.draggable = false;
-    return img;
+    side.appendChild(nameEl);
+    side.appendChild(img);
+    return side;
+}
+
+/* 名字 / 颜色改了之后, 聊天里已经显示的都刷一遍 */
+function updateAvatarNames() {
+    for (const el of document.querySelectorAll(".avatar-name[data-avatar-name]")) {
+        const kind = el.dataset.avatarName;
+        el.textContent = avatarName(kind);
+        el.style.color = avatarColor(kind);
+    }
+}
+
+async function loadUiStyle() {
+    try {
+        const response = await fetch("/api/ui");
+        const data = await response.json();
+        state.chatStyle = {
+            model_name: data.model_name || "模型",
+            user_name: data.user_name || "用户",
+            model_color: data.model_color || "#ffffff",
+            user_color: data.user_color || "#ffffff",
+        };
+    } catch (error) {
+        // 读不到就用默认的
+    }
+}
+
+/* 时间: "2026-12-27 13:10:55" / "13:10" 都显示成 "13:10" */
+function shortTime(text) {
+    const t = String(text || "").trim();
+    if (!t) return "";
+    const parts = t.split(/\s+/);
+    const last = parts[parts.length - 1];
+    return last.length >= 5 ? last.slice(0, 5) : t;
+}
+
+function nowTime() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
 /* 换头像后: 聊天里已经显示的头像 + 设置页的预览一起刷新 */
@@ -210,7 +272,7 @@ function refreshAvatars(kind) {
     }
 }
 
-function appendUserMessage(text, files) {
+function appendUserMessage(text, files, timeText) {
     const wrap = document.createElement("div");
     wrap.className = "msg user";
     const content = document.createElement("div");
@@ -225,6 +287,19 @@ function appendUserMessage(text, files) {
     }
     bubble.textContent = textContent;
     content.appendChild(bubble);
+
+    // 用户气泡右下角: 时间 + 复制按钮
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    if (timeText) {
+        const timeEl = document.createElement("span");
+        timeEl.className = "msg-time";
+        timeEl.textContent = shortTime(timeText);
+        meta.appendChild(timeEl);
+    }
+    meta.appendChild(makeCopyButton(textContent));
+    content.appendChild(meta);
+
     wrap.appendChild(content);
     wrap.appendChild(createAvatar("user"));
     chatEl.appendChild(wrap);
@@ -341,20 +416,34 @@ function finalizeJob(jobId, text) {
     }, 15);
 }
 
-function addCopyButton(wrap, text) {
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>';
+
+/* 复制按钮: 用图标, 鼠标放上去 title 显示"复制" */
+function makeCopyButton(text) {
     const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
     copyBtn.className = "copy-btn";
-    copyBtn.textContent = "复制";
+    copyBtn.title = "复制";
+    copyBtn.setAttribute("aria-label", "复制");
+    copyBtn.innerHTML = COPY_ICON;
     copyBtn.addEventListener("click", async () => {
         try {
             await navigator.clipboard.writeText(text);
-            copyBtn.textContent = "已复制";
+            copyBtn.title = "已复制";
+            copyBtn.classList.add("copied");
         } catch (error) {
-            copyBtn.textContent = "复制失败";
+            copyBtn.title = "复制失败";
         }
-        setTimeout(() => { copyBtn.textContent = "复制"; }, 1200);
+        setTimeout(() => {
+            copyBtn.title = "复制";
+            copyBtn.classList.remove("copied");
+        }, 1200);
     });
-    wrap.appendChild(copyBtn);
+    return copyBtn;
+}
+
+function addCopyButton(wrap, text) {
+    wrap.appendChild(makeCopyButton(text));
 }
 
 function appendAssistantMessage(text) {
@@ -422,7 +511,7 @@ async function loadHistory() {
         const messages = data.messages || [];
         for (const message of messages) {
             if (message.role === "user") {
-                appendUserMessage(message.content, []);
+                appendUserMessage(message.content, [], message.time);
             } else {
                 appendAssistantMessage(message.content);
             }
@@ -493,7 +582,7 @@ async function submitMessage() {
     if (wasDraft) applyDraft(false);
 
     // 先把用户消息显示出来, 再清空输入
-    appendUserMessage(text, state.uploads.slice());
+    appendUserMessage(text, state.uploads.slice(), nowTime());
     msgInput.value = "";
     autoResizeInput();
     clearUploads();
@@ -698,6 +787,10 @@ function fillSettings(data) {
     setInputValue("set-auto-max", auto.max_chat_step !== undefined ? auto.max_chat_step : 3);
     setInputValue("set-personality", data.personality);
     setInputValue("set-max-tool-step", s.max_use_tool_step !== undefined ? s.max_use_tool_step : 15);
+    setInputValue("set-model-name", s.chat_model_name || "模型");
+    setInputValue("set-user-name", s.chat_user_name || "用户");
+    setInputValue("set-model-name-color", s.chat_model_name_color || "#ffffff");
+    setInputValue("set-user-name-color", s.chat_user_name_color || "#ffffff");
 
     const locationEl = document.getElementById("set-location");
     if (locationEl) locationEl.textContent = s.location || "—";
@@ -758,6 +851,10 @@ async function saveSettings() {
         utc_offset: document.getElementById("set-utc-offset").value,
         personality: document.getElementById("set-personality").value,
         max_use_tool_step: maxToolStep,
+        chat_model_name: document.getElementById("set-model-name").value,
+        chat_user_name: document.getElementById("set-user-name").value,
+        chat_model_name_color: document.getElementById("set-model-name-color").value,
+        chat_user_name_color: document.getElementById("set-user-name-color").value,
         image_api: {
             have_image_api: document.getElementById("set-have-image-api").checked,
             image_api_key_base_url: document.getElementById("set-image-base-url").value.trim() || null,
@@ -778,6 +875,7 @@ async function saveSettings() {
             await loadSettings();
             setSettingsMsg("已保存", "ok");
             loadInfo();          // 模型名/余额可能变了, 左栏刷新一下
+            loadUiStyle().then(updateAvatarNames);   // 头像上方的名字/颜色也跟着变
         } else {
             setSettingsMsg("保存失败: " + (data.error || "未知错误"), "err");
         }
@@ -1331,6 +1429,7 @@ async function onUpdateClick() {
 
 async function init() {
     initRingEffects();
+    await loadUiStyle();
 
     const historyData = await loadHistory();
     applyDraft(historyData && historyData.draft);
@@ -1395,6 +1494,56 @@ async function init() {
         });
     }
     document.getElementById("settings-save").addEventListener("click", saveSettings);
+
+    // API Key: 点「设置」按钮弹框填新的 Key
+    const apiKeyBtn = document.getElementById("set-api-key-btn");
+    const apiKeyDialog = document.getElementById("apikey-dialog");
+    const apiKeyInput = document.getElementById("apikey-input");
+    if (apiKeyBtn && apiKeyDialog && apiKeyInput) {
+        const closeApiKey = () => {
+            apiKeyDialog.hidden = true;
+            apiKeyInput.value = "";
+        };
+        apiKeyBtn.addEventListener("click", () => {
+            apiKeyInput.value = "";
+            apiKeyDialog.hidden = false;
+            apiKeyInput.focus();
+        });
+        const cancelBtn = document.getElementById("apikey-cancel");
+        if (cancelBtn) cancelBtn.addEventListener("click", closeApiKey);
+        apiKeyDialog.addEventListener("click", (event) => {
+            if (event.target === apiKeyDialog) closeApiKey();
+        });
+        const saveApiKey = async () => {
+            const key = apiKeyInput.value.trim();
+            if (!key) {
+                setSettingsMsg("API Key 不能为空", "err");
+                return;
+            }
+            try {
+                const response = await fetch("/api/settings/api-key", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ api_key: key }),
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    closeApiKey();
+                    setSettingsMsg("API Key 已保存", "ok");
+                    loadSettings();
+                } else {
+                    setSettingsMsg("保存失败: " + (data.error || "未知错误"), "err");
+                }
+            } catch (error) {
+                setSettingsMsg("保存失败: " + error, "err");
+            }
+        };
+        const saveBtn = document.getElementById("apikey-save");
+        if (saveBtn) saveBtn.addEventListener("click", saveApiKey);
+        apiKeyInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") saveApiKey();
+        });
+    }
 
     // 外观: 背景图选择 / 恢复默认
     const bgChoose = document.getElementById("bg-choose");

@@ -65,7 +65,11 @@ def requests_total_message(message, system_prompt_file_path, memory_file_path, t
                 continue
             if memory_element.get("tool_calls"):
                 continue
-            conversation_memory.append(memory_element)
+            # 只发 role + content, 别的字段(比如界面用的 time)不要发给模型
+            conversation_memory.append({
+                "role": memory_element.get("role"),
+                "content": memory_element.get("content") or "",
+            })
 
         # 3. 获取工具说明的特定json
         with open(tool_call_file_path, "r", encoding="utf-8") as f:

@@ -1,7 +1,7 @@
 # === encoding: utf-8 ===
 # === language and version: python 3.14.5 ===
 # === project name: my_agent ===
-# === version: v1.1.3 ===
+# === version: v1.1.4 ===
 
 # my_agent —— 一个自己搭的 AI Agent
 
@@ -233,7 +233,7 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 
 | 文件 | 作用 | 谁写 |
 |---|---|---|
-| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` `auto_chat` `max_use_tool_step` `image_api` `background_image` `avatar_model` `avatar_user` | 设置向导 / 设置页 |
+| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` `auto_chat` `max_use_tool_step` `image_api` `background_image` `avatar_model` `avatar_user` `chat_model_name` `chat_user_name` `chat_model_name_color` `chat_user_name_color` | 设置向导 / 设置页 |
 | `total_system_prompt.json` | 三段提示词：`personality_system_prompt` `safe_system_prompt` `work_system_prompt` | 设置向导 + `system_prompt/` |
 | `tool_calling.json` | 工具说明书，一个数组，元素是 OpenAI tools 格式（14 个工具） | 手写 |
 | `memory/main_memory.json` | 开机自检占位（空数组） | 首次运行 |
