@@ -267,15 +267,50 @@ body {
 
 .msg {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
 }
 
-.msg.user { align-items: flex-end; }
-.msg.assistant { align-items: flex-start; }
+.msg.user { justify-content: flex-end; }
+.msg.assistant { justify-content: flex-start; }
+
+/* 每条消息的内容(思考/工具调用/气泡/复制)竖着排, 头像单独占一边 */
+.msg-content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    max-width: 88%;
+}
+
+.msg.user .msg-content {
+    align-items: flex-end;
+    max-width: 78%;
+}
+
+.avatar {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    margin-top: 2px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(110, 150, 255, 0.35);
+    background: rgba(8, 7, 22, 0.6);
+}
+
+.avatar-preview {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(110, 150, 255, 0.35);
+    background: rgba(8, 7, 22, 0.6);
+}
 
 .bubble {
-    max-width: 88%;
+    max-width: 100%;
     padding: 10px 14px;
     line-height: 1.55;
     border-radius: 12px;
@@ -284,7 +319,7 @@ body {
 }
 
 .msg.user .bubble {
-    max-width: 78%;
+    max-width: 100%;
     white-space: pre-wrap;
     background: linear-gradient(135deg, rgba(106, 61, 245, 0.55), rgba(47, 123, 255, 0.35));
     border: 1px solid rgba(150, 170, 255, 0.45);
@@ -303,7 +338,7 @@ body {
 /* 思考 / 工具调用: 可折叠, 比正文小一号, 浅灰 */
 details.thinking,
 details.tool-log {
-    max-width: 88%;
+    max-width: 100%;
     font-size: 13px;
     line-height: 1.35;
     color: #8f98b8;
@@ -751,6 +786,33 @@ pre.plain { margin: 0; white-space: pre-wrap; }
     outline: none;
 }
 
+/* 多行的设置项(用户提示词) */
+.set-row.column {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.set-textarea {
+    width: 100%;
+    min-height: 110px;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text);
+    background: var(--input-bg);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    outline: none;
+    resize: vertical;
+}
+
+.set-textarea:focus {
+    border-color: #7ea6ff;
+    box-shadow: 0 0 10px rgba(120, 150, 255, 0.35);
+}
+
 .set-input:focus {
     border-color: #7ea6ff;
     box-shadow: 0 0 10px rgba(120, 150, 255, 0.35);
@@ -786,6 +848,77 @@ pre.plain { margin: 0; white-space: pre-wrap; }
 .bg-actions .btn {
     padding: 5px 12px;
     font-size: 12px;
+}
+
+/* 头像裁剪弹窗 (像微信那样选范围) */
+.crop-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(4, 3, 12, 0.72);
+}
+
+.crop-dialog[hidden] { display: none; }
+
+.crop-box {
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--glow);
+}
+
+.crop-stage {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    overflow: hidden;
+    background: #05030c;
+    border-radius: 12px;
+    cursor: grab;
+    touch-action: none;
+}
+
+.crop-stage:active { cursor: grabbing; }
+
+.crop-stage img {
+    position: absolute;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.crop-ring {
+    position: absolute;
+    inset: 0;
+    border: 2px solid rgba(150, 200, 255, 0.75);
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+}
+
+.crop-tools {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.crop-tools input[type="range"] { flex: 1 1 auto; min-width: 0; }
+
+.crop-tip {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.crop-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 12px;
 }
 
 /* 设置 → 说明 / 顶栏说明页 */

@@ -64,6 +64,17 @@ THINK_OPEN = "<thinking>"
 THINK_CLOSE = "</thinking>"
 THINK_TAG_RE = re.compile(r"<thinking>.*?</thinking>", re.S)
 
+# 头像种类: 模型 / 用户
+AVATAR_KINDS = ("model", "user")
+
+# 人设提示词里的"工作/聊天"默认段(旧版本聊天段的结束标签写错过, 所以这里不要求前后标签一致)
+DEFAULT_BLOCK_RE = re.compile(r"<default_prompt_(?:work|chat)>.*?</default_prompt_(?:work|chat)>", re.S)
+
+
+def strip_default_prompt_blocks(text):
+    """去掉人设里 <default_prompt_work> / <default_prompt_chat> 的默认段"""
+    return DEFAULT_BLOCK_RE.sub("", text or "")
+
 # 设置页"说明"一栏里, 每个设置是干什么的 + 想改要怎么改
 SETTINGS_HELP = [
     {"name": "模型", "desc": "对话用哪个模型，比如 deepseek-chat。想改：直接改「常规」里的这一栏，点右上角「保存」。"},
@@ -72,12 +83,14 @@ SETTINGS_HELP = [
     {"name": "是否已完成初始化", "desc": "对应 setting.json 的 had_setting；为 false 时启动会弹设置向导。"},
     {"name": "用途", "desc": "「工作」偏执行任务，「聊天」偏闲聊。想改：改下拉框 → 保存（保存后会马上重新生成系统提示词）。"},
     {"name": "权限", "desc": "高权限 / 普通权限 / 低权限，影响给模型的安全规则。想改：改下拉框 → 保存（同样会重新生成系统提示词）。"},
+    {"name": "单轮工具调用上限", "desc": "单轮对话里最多连续用多少次工具（默认 15）。想改：在「权限与用途」里改这个数字 → 保存；达到上限就会停下来提示你。"},
+    {"name": "用户提示词（人设）", "desc": "系统提示词最前面你自己写的那段（「工作 / 聊天」默认段会自动接在后面）。想改：在「权限与用途」里改那个文本框 → 保存，立刻生效；留空就只用默认段。"},
     {"name": "程序目录", "desc": "固定是程序根目录（exe 所在文件夹），只显示不能改；想换位置：把整个程序文件夹搬到新地方再运行。"},
     {"name": "温度", "desc": "0~2，越大回复越发散。想改：改这一栏 → 保存。"},
     {"name": "时区", "desc": "当前时区，例如 UTC+8，给工具和提示词用。想改：改这一栏 → 保存。"},
     {"name": "视觉模型", "desc": "单独的识图模型（地址 / 模型名 / Key）。想启用：勾上「启用视觉模型」并填好地址、模型名 → 保存；视觉模型的 Key 存在凭据库里（image_agent），要换也是重新走设置向导。"},
     {"name": "自动发话", "desc": "空闲多少秒没说话 AI 会主动发一句，发满次数后再沉默同样时间就自动关闭。想改：改数字 → 保存。"},
-    {"name": "外观", "desc": "背景图：点「选择图片」挑一张本地图（存到程序目录的 background/ 里），点「恢复默认」回到默认星空图。"},
+    {"name": "外观", "desc": "背景图：点「选择图片」挑一张本地图（存到程序目录的 background/ 里），点「恢复默认」回到默认星空图；模型头像 / 用户头像：同样可以选图片（圆形显示），选完会弹裁剪框，拖动图片 / 滚轮缩放选好范围再点确定；默认是这个 logo。"},
     {"name": "设置文件", "desc": "这些设置都存在程序目录的 setting.json 里；也可以直接改这个文件再重启程序。API Key 不在这里，在系统凭据管理器里。"},
 ]
 
@@ -560,10 +573,23 @@ class WebApp:
             image_key_saved = bool(keyring.get_password("image_agent", "image_api_key"))
         except Exception:
             pass
+        # 用户提示词(人设): 去掉"工作/聊天"默认段之后, 剩下的就是用户自己写的那段
+        personality = ""
+        try:
+            with open(self.system_prompt_file_path, "r", encoding="utf-8") as f:
+                prompt_data = json.load(f)
+            from system_prompt.person_system_prompt import default_prompt_work, default_prompt_chat
+            personality = prompt_data.get("personality_system_prompt") or ""
+            for block in (default_prompt_work, default_prompt_chat):
+                personality = personality.replace(block, "")
+            personality = strip_default_prompt_blocks(personality).strip()
+        except Exception:
+            personality = ""
         return {
             "settings": setting_data,
             "api_key_saved": api_key_saved,
             "image_key_saved": image_key_saved,
+            "personality": personality,
         }
 
     def save_settings(self, payload):
@@ -588,6 +614,14 @@ class WebApp:
             agent_power = payload.get("agent_power", data.get("agent_power"))
             if agent_power not in ("高权限", "普通权限", "低权限"):
                 raise ValueError("权限只能是 高权限 / 普通权限 / 低权限")
+
+            # 单轮对话最大工具调用次数(默认 15, 可以改成别的)
+            try:
+                max_use_tool_step = int(payload.get("max_use_tool_step", data.get("max_use_tool_step", 15)))
+            except (TypeError, ValueError):
+                raise ValueError("单轮工具调用上限要填整数")
+            if max_use_tool_step < 1:
+                raise ValueError("单轮工具调用上限要大于 0")
 
             try:
                 temperature = float(payload.get("temperature", data.get("temperature", 0.7)))
@@ -629,6 +663,12 @@ class WebApp:
         data["utc_offset"] = utc_offset
         data["image_api"] = image_api
         data["auto_chat"] = auto_chat
+        data["max_use_tool_step"] = max_use_tool_step
+
+        # 用户提示词(人设): 没传就不动; 传了(包括传空)就用新的
+        personality = payload.get("personality")
+        if personality is not None:
+            personality = str(personality).strip()
 
         try:
             with open(self.setting_file_path, "w", encoding="utf-8") as f:
@@ -639,11 +679,11 @@ class WebApp:
         # 正在跑的程序也立刻用新设置
         self.model = model
         self.base_url = base_url
-        self.update_prompts(agent_able)
+        self.update_prompts(agent_able, personality)
         return {"ok": True, "settings": data}
 
-    def update_prompts(self, agent_able):
-        """改了"权限/用途"后, 把系统提示词也跟着重生成(保存就生效)"""
+    def update_prompts(self, agent_able, personality=None):
+        """改了"权限/用途"或"用户提示词"后, 把系统提示词也跟着重生成(保存就生效)"""
         try:
             from system_prompt.safe_system_prompt import safe_prompt
             from system_prompt.work_system_prompt import work_prompt
@@ -658,14 +698,17 @@ class WebApp:
             pass
 
         # 人设里那段"偏工作/偏聊天"换成新的, 用户自己写的人设保留
+        # (personality 不为 None 时用传进来的新用户提示词)
         try:
             with open(self.system_prompt_file_path, "r", encoding="utf-8") as f:
                 prompt_data = json.load(f)
-            personality = prompt_data.get("personality_system_prompt") or ""
+            if personality is None:
+                personality = prompt_data.get("personality_system_prompt") or ""
             for block in (default_prompt_work, default_prompt_chat):
                 personality = personality.replace(block, "")
+            personality = strip_default_prompt_blocks(personality)
             new_block = default_prompt_work if "工作" in agent_able else default_prompt_chat
-            prompt_data["personality_system_prompt"] = personality + new_block
+            prompt_data["personality_system_prompt"] = personality.strip() + new_block
             with open(self.system_prompt_file_path, "w", encoding="utf-8") as f:
                 json.dump(prompt_data, f, ensure_ascii=False, indent=4)
         except Exception:
@@ -759,6 +802,13 @@ class WebApp:
     def call_function_main(self, message, report, report_error, report_stream):
         """串行化调用 function_main, 防止并发写 memory 文件"""
         with self.model_lock:
+            # 单轮最大工具调用次数: 用户在设置里可以改
+            max_step = 15
+            try:
+                with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                    max_step = int(json.load(f).get("max_use_tool_step") or 15)
+            except Exception:
+                pass
             return function_main(
                 message=message,
                 history=[],
@@ -771,7 +821,8 @@ class WebApp:
                 tool_call_file_path=self.tool_call_file_path,
                 status_callback=report,
                 error_callback=report_error,
-                stream_callback=report_stream
+                stream_callback=report_stream,
+                max_use_tool_step=max_step
             )
 
     def start_job(self, kind, message, placeholder):
@@ -926,6 +977,78 @@ class WebApp:
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
+
+    # ---------- 头像 ----------
+    def save_avatar(self, kind, file_name, data):
+        """保存头像: 数据目录/avatar/<model|user>.xxx, 记到 setting.json 的 avatar_model / avatar_user"""
+        if kind not in AVATAR_KINDS:
+            return {"ok": False, "error": "未知头像类型"}
+        try:
+            suffix = Path(file_name or "").suffix.lower()
+            if suffix not in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"):
+                suffix = ".jpg"
+            data_dir = Path(self.setting_file_path).parent
+            avatar_dir = data_dir / "avatar"
+            avatar_dir.mkdir(parents=True, exist_ok=True)
+            target = avatar_dir / (kind + suffix)
+            # 先删旧的(扩展名可能变了)
+            for old in avatar_dir.glob(kind + ".*"):
+                try:
+                    old.unlink()
+                except Exception:
+                    pass
+            target.write_bytes(data)
+
+            with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+            try:
+                relative = target.resolve().relative_to(data_dir.resolve()).as_posix()
+            except Exception:
+                relative = str(target)
+            setting_data["avatar_" + kind] = relative
+            with open(self.setting_file_path, "w", encoding="utf-8") as f:
+                json.dump(setting_data, f, ensure_ascii=False, indent=4)
+            return {"ok": True, "name": Path(file_name or kind).name}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def reset_avatar(self, kind):
+        """头像恢复默认(logo): 去掉记录, 删掉存的图"""
+        if kind not in AVATAR_KINDS:
+            return {"ok": False, "error": "未知头像类型"}
+        try:
+            with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+            setting_data.pop("avatar_" + kind, None)
+            with open(self.setting_file_path, "w", encoding="utf-8") as f:
+                json.dump(setting_data, f, ensure_ascii=False, indent=4)
+            avatar_dir = Path(self.setting_file_path).parent / "avatar"
+            if avatar_dir.exists():
+                for old in avatar_dir.glob(kind + ".*"):
+                    try:
+                        old.unlink()
+                    except Exception:
+                        pass
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def avatar_file(self, kind):
+        """当前头像文件(没设置过/文件没了返回 None)"""
+        try:
+            with open(self.setting_file_path, "r", encoding="utf-8") as f:
+                setting_data = json.load(f)
+            avatar = setting_data.get("avatar_" + kind) or ""
+        except Exception:
+            avatar = ""
+        if not avatar:
+            return None
+        avatar_path = Path(avatar)
+        if not avatar_path.is_absolute():
+            avatar_path = Path(self.setting_file_path).parent / avatar_path
+        if avatar_path.exists() and avatar_path.is_file():
+            return avatar_path
+        return None
 
     # ---------- 上传 ----------
     def _file_info(self, copy_path, source_path):
@@ -1119,6 +1242,8 @@ class UIHandler(BaseHTTPRequestHandler):
             self.send_json({"messages": self.app.history(), "draft": self.app.draft})
         elif path == "/api/background":
             self.serve_background()
+        elif path in ("/api/avatar/model", "/api/avatar/user"):
+            self.serve_avatar(path.rsplit("/", 1)[-1])
         elif path == "/api/logs":
             self.send_json({"logs": self.app.logs_list()})
         elif path == "/api/workspaces":
@@ -1162,6 +1287,28 @@ class UIHandler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
         self.send_file(get_web_dir() / "default_background.jpg", "image/jpeg")
+
+    # ---------- 头像 ----------
+    def serve_avatar(self, kind):
+        """返回头像: 用户设置过就用那张, 否则用默认的 logo"""
+        if kind not in AVATAR_KINDS:
+            self.send_json({"ok": False, "error": "未知头像类型"}, status=404)
+            return
+        avatar_path = self.app.avatar_file(kind)
+        if avatar_path:
+            content_type = mimetypes.guess_type(str(avatar_path))[0] or "image/png"
+            try:
+                data = avatar_path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            except Exception:
+                pass
+        self.send_file(get_web_dir() / "logo.png", "image/png")
 
     # ---------- SSE ----------
     def serve_events(self):
@@ -1258,6 +1405,19 @@ class UIHandler(BaseHTTPRequestHandler):
         elif path == "/api/background/reset":
             self.read_body()
             self.send_json(self.app.reset_background())
+        elif path in ("/api/avatar/model", "/api/avatar/user"):
+            kind = path.rsplit("/", 1)[-1]
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_BACKGROUND_BYTES:
+                self.send_json({"ok": False, "error": "图片太大或为空"}, status=413)
+                return
+            data = self.read_body()
+            file_name = urllib.parse.unquote(self.headers.get("X-File-Name", kind))
+            self.send_json(self.app.save_avatar(kind, file_name, data))
+        elif path in ("/api/avatar/model/reset", "/api/avatar/user/reset"):
+            kind = path.split("/")[3]
+            self.read_body()
+            self.send_json(self.app.reset_avatar(kind))
         elif path == "/api/update":
             self.read_body()
             self.send_json(self.app.start_update())

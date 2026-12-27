@@ -24,7 +24,8 @@ from tool.look_image_tool import look_image
 from tool.get_desktop import take_screenshot
 
 # 工具名 -> 界面上显示的"正在干什么"
-TOOL_STATUS_TEXT = {    "thinking": "正在整理思路",
+TOOL_STATUS_TEXT = {    
+    "thinking": "正在整理思路",
     "creat_file": "正在创建文件",
     "write_file": "正在写入文件",
     "read_file": "正在读取文件",
@@ -67,6 +68,11 @@ def build_status_text(tool_name, args):
 
 
 THINKING_TAG_RE = re.compile(r"<thinking>.*?</thinking>", re.S)
+
+
+def _max_step_text(max_use_tool_step):
+    return ("达到单轮最大工具调用次数上限(%d)，任务被迫终止。"
+            "可以在设置 → 权限与用途 里调大「单轮工具调用上限」。" % int(max_use_tool_step))
 
 
 def collect_thinking(content):
@@ -202,6 +208,6 @@ def work(func_name, res, total_msg, api_key, base_url, model, tool_call_json, me
                     "role": last_message["role"],"content": last_message.get("content")
                 }
             )
-        return "".join(thinking_history) + (last_message.get("content") or "达到最大工具调用次数，任务被迫终止。")
-    report_error("达到最大工具调用次数，任务被迫终止。")
-    return "达到最大工具调用次数，任务被迫终止。"
+        return "".join(thinking_history) + (last_message.get("content") or _max_step_text(max_use_tool_step))
+    report_error(_max_step_text(max_use_tool_step))
+    return _max_step_text(max_use_tool_step)

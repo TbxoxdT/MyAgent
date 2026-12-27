@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 REPO = "TbxoxdT/MyAgent"
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 
 API_URL = "https://api.github.com/repos/" + REPO
 TAGS_URL = API_URL + "/tags"

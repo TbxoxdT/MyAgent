@@ -8,6 +8,7 @@ from function.send_data import send_data
 from function.sum_message import requests_total_message
 from function.work import work
 from function.add_memory import add_memory
+from function.get_path import get_data_path
 
 #===== global variable =====
 use_tool_step = 0
@@ -19,8 +20,31 @@ MAX_WAIT_LOOP = 5
 INSULATION_CMD = {"INSULATION_CMD": "以此条信息至结束提示为一轮对话"}
 INSULATION_CMD_END = {"INSULATION_CMD_END": "一轮结束"}
 
-def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path, status_callback=None, error_callback=None, stream_callback=None):
+
+def read_max_use_tool_step():
+    """单轮对话最多用多少次工具: 读 setting.json 里的 max_use_tool_step, 没有/写错就用默认 15"""
+    try:
+        with open(get_data_path("setting.json"), "r", encoding="utf-8") as f:
+            setting_data = json.load(f)
+        value = int(setting_data.get("max_use_tool_step", MAX_USE_TOOL_STEP))
+        if value >= 1:
+            return value
+    except Exception:
+        pass
+    return MAX_USE_TOOL_STEP
+
+
+def function_main(message, history, func_name, api_key, base_url, model, system_prompt_file_path, memory_file_path, tool_call_file_path, status_callback=None, error_callback=None, stream_callback=None, max_use_tool_step=None):
     func_name = "function_main"
+
+    # 单轮对话最大工具调用次数: 没传就读设置(用户在设置里可以改)
+    if max_use_tool_step is None:
+        max_use_tool_step = read_max_use_tool_step()
+    else:
+        try:
+            max_use_tool_step = max(1, int(max_use_tool_step))
+        except Exception:
+            max_use_tool_step = MAX_USE_TOOL_STEP
 
     def report_error(error_text):
         if error_callback is not None:
@@ -86,7 +110,7 @@ def function_main(message, history, func_name, api_key, base_url, model, system_
             model=model,
             tool_call_json=tool_call_json,
             memory_file_path=memory_file_path,
-            max_use_tool_step=MAX_USE_TOOL_STEP,
+            max_use_tool_step=max_use_tool_step,
             use_step=use_tool_step,
             status_callback=status_callback,
             error_callback=error_callback,

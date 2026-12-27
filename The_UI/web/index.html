@@ -132,7 +132,18 @@
                         <option value="低权限">低权限</option>
                     </select>
                 </div>
+                <div class="set-row">
+                    <div><div class="set-label">单轮工具调用上限</div><div class="set-desc">单轮对话里最多连续用多少次工具（默认 15）</div></div>
+                    <input id="set-max-tool-step" class="set-input small" type="number" min="1" step="1">
+                </div>
                 <div class="set-tip">改「用途」或「权限」保存后，会立刻重新生成对应的系统提示词。</div>
+                <div class="set-row column">
+                    <div>
+                        <div class="set-label">用户提示词（人设）</div>
+                        <div class="set-desc">系统提示词最前面你自己写的那段；「工作 / 聊天」的默认段会自动接在后面。保存后立刻生效，留空就只用默认的。</div>
+                    </div>
+                    <textarea id="set-personality" class="set-textarea" rows="5" placeholder="例如：你是一个严谨可靠的中文助手，回答简洁，不确定的地方直接说明。"></textarea>
+                </div>
             </div>
 
             <div class="set-section" data-section="place">
@@ -190,6 +201,24 @@
                         <input id="bg-input" type="file" accept="image/*" hidden>
                     </div>
                 </div>
+                <div class="set-row">
+                    <div><div class="set-label">模型头像</div><div class="set-desc">AI 那边显示的圆形头像，不选就是默认 logo</div></div>
+                    <div class="bg-actions">
+                        <img id="avatar-model-preview" class="avatar-preview" src="/api/avatar/model" alt="">
+                        <button id="avatar-model-choose" class="btn secondary" type="button">选择图片</button>
+                        <button id="avatar-model-reset" class="btn secondary" type="button">恢复默认</button>
+                        <input id="avatar-model-input" type="file" accept="image/*" hidden>
+                    </div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">用户头像</div><div class="set-desc">自己这边显示的圆形头像，不选就是默认 logo</div></div>
+                    <div class="bg-actions">
+                        <img id="avatar-user-preview" class="avatar-preview" src="/api/avatar/user" alt="">
+                        <button id="avatar-user-choose" class="btn secondary" type="button">选择图片</button>
+                        <button id="avatar-user-reset" class="btn secondary" type="button">恢复默认</button>
+                        <input id="avatar-user-input" type="file" accept="image/*" hidden>
+                    </div>
+                </div>
             </div>
         </section>
     </div>
@@ -228,6 +257,24 @@
                 <div class="help-title">这个版本的更新内容</div>
                 <div id="help-changelog" class="help-changelog"></div>
             </div>
+        </div>
+    </div>
+</div>
+
+<div id="crop-dialog" class="crop-dialog" hidden>
+    <div class="crop-box">
+        <div class="crop-stage" id="crop-stage">
+            <img id="crop-image" alt="" draggable="false">
+            <div class="crop-ring"></div>
+        </div>
+        <div class="crop-tools">
+            <span>缩放</span>
+            <input id="crop-zoom" type="range" min="1" max="4" step="0.01" value="1">
+        </div>
+        <div class="crop-tip">拖动图片调整位置，滚轮或滑块缩放；蓝色圆圈里就是头像</div>
+        <div class="crop-actions">
+            <button id="crop-cancel" class="btn secondary" type="button">取消</button>
+            <button id="crop-ok" class="btn primary" type="button">确定</button>
         </div>
     </div>
 </div>

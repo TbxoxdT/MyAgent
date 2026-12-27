@@ -14,5 +14,6 @@
     "auto_chat": {
         "wait_time": 120,
         "max_chat_step": 3
-    }
+    },
+    "max_use_tool_step": 15
 }

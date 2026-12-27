@@ -29,6 +29,7 @@ const state = {
     logs: [],            // 调用链(只放内存, 不保存)
     logFilter: "all",    // 调用链当前筛选的类型
     draft: false,        // 是不是在"新对话"界面(还没聊)
+    avatarVersion: 0,    // 头像换过就加时间戳, 让浏览器重新拉图
 };
 
 /* ---------- 小工具 ---------- */
@@ -179,19 +180,53 @@ function renderThinkingBlocks(wrap, blocks) {
     wrap.appendChild(details);
 }
 
+/* 头像: 模型 / 用户, 默认都是 logo */
+function avatarSrc(kind) {
+    return "/api/avatar/" + kind + "?t=" + (state.avatarVersion || 0);
+}
+
+function createAvatar(kind) {
+    const img = document.createElement("img");
+    img.className = "avatar avatar-" + kind;
+    img.dataset.avatarKind = kind;
+    img.src = avatarSrc(kind);
+    img.alt = "";
+    img.draggable = false;
+    return img;
+}
+
+/* 换头像后: 聊天里已经显示的头像 + 设置页的预览一起刷新 */
+function refreshAvatars(kind) {
+    state.avatarVersion = Date.now();
+    for (const img of document.querySelectorAll("img[data-avatar-kind]")) {
+        const imgKind = img.dataset.avatarKind;
+        if (!kind || imgKind === kind) {
+            img.src = avatarSrc(imgKind);
+        }
+    }
+    if (kind) {
+        const preview = document.getElementById("avatar-" + kind + "-preview");
+        if (preview) preview.src = avatarSrc(kind);
+    }
+}
+
 function appendUserMessage(text, files) {
     const wrap = document.createElement("div");
     wrap.className = "msg user";
+    const content = document.createElement("div");
+    content.className = "msg-content";
     const bubble = document.createElement("div");
     bubble.className = "bubble";
 
-    let content = text || "";
+    let textContent = text || "";
     if (files.length > 0) {
         const lines = files.map((f) => "📎 " + f.name + "（" + f.size_text + "）").join("\n");
-        content = content.trim() ? content + "\n\n" + lines : lines;
+        textContent = textContent.trim() ? textContent + "\n\n" + lines : lines;
     }
-    bubble.textContent = content;
-    wrap.appendChild(bubble);
+    bubble.textContent = textContent;
+    content.appendChild(bubble);
+    wrap.appendChild(content);
+    wrap.appendChild(createAvatar("user"));
     chatEl.appendChild(wrap);
     scrollToBottom();
 }
@@ -199,13 +234,17 @@ function appendUserMessage(text, files) {
 function createJob(jobId, placeholder) {
     const wrap = document.createElement("div");
     wrap.className = "msg assistant";
+    const content = document.createElement("div");
+    content.className = "msg-content";
     const bubble = document.createElement("div");
     bubble.className = "bubble progress";
     bubble.textContent = placeholder || "（思考中…）";
-    wrap.appendChild(bubble);
+    content.appendChild(bubble);
+    wrap.appendChild(createAvatar("model"));
+    wrap.appendChild(content);
     chatEl.appendChild(wrap);
     state.jobs.set(jobId, {
-        wrap, bubble, tools: null, replyText: "",
+        wrap, content, bubble, tools: null, replyText: "",
         streamText: "", hasStream: false, renderScheduled: false,
         thinkHistory: [],
     });
@@ -217,25 +256,25 @@ function ensureToolLog(job) {
     if (job.tools) return job.tools;
     const tools = createDetails("tool-log", "工具调用");
     tools.details.open = true;
-    job.wrap.insertBefore(tools.details, job.bubble);
+    job.content.insertBefore(tools.details, job.bubble);
     job.tools = tools;
     return tools;
 }
 
 /* 流式输出: 把正在收到的内容实时渲染出来(思考块 + 回复气泡) */
 function renderStreaming(job) {
-    const wrap = job.wrap;
+    const content = job.content;
     const { blocks, rest } = splitThinking(job.streamText);
     const allBlocks = (job.thinkHistory || []).concat(blocks);
-    wrap.innerHTML = "";
-    renderThinkingBlocks(wrap, allBlocks);
+    content.innerHTML = "";
+    renderThinkingBlocks(content, allBlocks);
     if (job.tools) {
-        wrap.appendChild(job.tools.details);
+        content.appendChild(job.tools.details);
     }
     const bubble = document.createElement("div");
     bubble.className = "bubble";
     bubble.innerHTML = renderMarkdown(escapeThinkingTags(rest));
-    wrap.appendChild(bubble);
+    content.appendChild(bubble);
     job.bubble = bubble;
     scrollToBottom();
 }
@@ -255,23 +294,24 @@ function finalizeJob(jobId, text) {
     const job = state.jobs.get(jobId);
     if (!job) return;
     const wrap = job.wrap;
+    const content = job.content || wrap;
     const toolsEl = job.tools ? job.tools.details : null;
 
-    wrap.innerHTML = "";
+    content.innerHTML = "";
 
     const { blocks, rest } = splitThinking(text);
     const safeRest = escapeThinkingTags(rest);
-    renderThinkingBlocks(wrap, blocks);
+    renderThinkingBlocks(content, blocks);
     if (toolsEl) {
         toolsEl.open = false;          // 回复出来了, 工具调用记录自动收起
-        wrap.appendChild(toolsEl);
+        content.appendChild(toolsEl);
     }
 
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    wrap.appendChild(bubble);
+    content.appendChild(bubble);
 
-    addCopyButton(wrap, rest);
+    addCopyButton(content, rest);
 
     job.bubble = bubble;
     job.replyText = rest;
@@ -320,13 +360,17 @@ function addCopyButton(wrap, text) {
 function appendAssistantMessage(text) {
     const wrap = document.createElement("div");
     wrap.className = "msg assistant";
+    const content = document.createElement("div");
+    content.className = "msg-content";
     const { blocks, rest } = splitThinking(text || "");
-    renderThinkingBlocks(wrap, blocks);
+    renderThinkingBlocks(content, blocks);
     const bubble = document.createElement("div");
     bubble.className = "bubble";
     bubble.innerHTML = renderMarkdown(escapeThinkingTags(rest));
-    wrap.appendChild(bubble);
-    addCopyButton(wrap, rest);
+    content.appendChild(bubble);
+    addCopyButton(content, rest);
+    wrap.appendChild(createAvatar("model"));
+    wrap.appendChild(content);
     chatEl.appendChild(wrap);
     scrollToBottom();
 }
@@ -652,6 +696,8 @@ function fillSettings(data) {
     setInputValue("set-image-model", image.image_api_model);
     setInputValue("set-auto-wait", auto.wait_time !== undefined ? auto.wait_time : 120);
     setInputValue("set-auto-max", auto.max_chat_step !== undefined ? auto.max_chat_step : 3);
+    setInputValue("set-personality", data.personality);
+    setInputValue("set-max-tool-step", s.max_use_tool_step !== undefined ? s.max_use_tool_step : 15);
 
     const locationEl = document.getElementById("set-location");
     if (locationEl) locationEl.textContent = s.location || "—";
@@ -689,12 +735,17 @@ async function saveSettings() {
     const temperature = parseFloat(document.getElementById("set-temperature").value);
     const waitTime = parseInt(document.getElementById("set-auto-wait").value, 10);
     const maxStep = parseInt(document.getElementById("set-auto-max").value, 10);
+    const maxToolStep = parseInt(document.getElementById("set-max-tool-step").value, 10);
     if (!Number.isFinite(temperature)) {
         setSettingsMsg("温度要填数字", "err");
         return;
     }
     if (!Number.isFinite(waitTime) || !Number.isFinite(maxStep)) {
         setSettingsMsg("自动发话的两个数都要填整数", "err");
+        return;
+    }
+    if (!Number.isFinite(maxToolStep) || maxToolStep < 1) {
+        setSettingsMsg("单轮工具调用上限要填大于 0 的整数", "err");
         return;
     }
 
@@ -705,6 +756,8 @@ async function saveSettings() {
         agent_power: document.getElementById("set-power").value,
         temperature: temperature,
         utc_offset: document.getElementById("set-utc-offset").value,
+        personality: document.getElementById("set-personality").value,
+        max_use_tool_step: maxToolStep,
         image_api: {
             have_image_api: document.getElementById("set-have-image-api").checked,
             image_api_key_base_url: document.getElementById("set-image-base-url").value.trim() || null,
@@ -1002,6 +1055,140 @@ async function resetBackground() {
     }
 }
 
+/* ---------- 外观: 头像 ---------- */
+
+async function uploadAvatar(kind, file) {
+    try {
+        const response = await fetch("/api/avatar/" + kind, {
+            method: "POST",
+            headers: { "X-File-Name": encodeURIComponent(file.name) },
+            body: file,
+        });
+        const data = await response.json();
+        if (data.ok) {
+            refreshAvatars(kind);
+            setSettingsMsg((kind === "model" ? "模型" : "用户") + "头像已更换", "ok");
+        } else {
+            setSettingsMsg("换头像失败: " + (data.error || "未知错误"), "err");
+        }
+    } catch (error) {
+        setSettingsMsg("换头像失败: " + error, "err");
+    }
+}
+
+async function resetAvatar(kind) {
+    try {
+        const response = await fetch("/api/avatar/" + kind + "/reset", { method: "POST" });
+        const data = await response.json();
+        if (data.ok) {
+            refreshAvatars(kind);
+            setSettingsMsg("已恢复默认头像", "ok");
+        } else {
+            setSettingsMsg("恢复失败: " + (data.error || "未知错误"), "err");
+        }
+    } catch (error) {
+        setSettingsMsg("恢复失败: " + error, "err");
+    }
+}
+
+/* ---------- 外观: 头像裁剪(像微信那样选范围) ---------- */
+
+const CROP_STAGE = 280;    // 裁剪框边长(和 CSS 里 .crop-stage 一致)
+const CROP_OUTPUT = 256;   // 输出头像的像素
+
+const cropState = {
+    kind: "model",
+    url: "",
+    imgW: 0,
+    imgH: 0,
+    scale: 1,
+    x: 0,
+    y: 0,
+    dragging: false,
+    startX: 0,
+    startY: 0,
+    startOffX: 0,
+    startOffY: 0,
+};
+
+function cropDisplaySize() {
+    const cover = Math.max(CROP_STAGE / (cropState.imgW || 1), CROP_STAGE / (cropState.imgH || 1));
+    const base = cover * cropState.scale;
+    return { width: cropState.imgW * base, height: cropState.imgH * base, base: base };
+}
+
+function cropRender() {
+    const img = document.getElementById("crop-image");
+    if (!img || !cropState.imgW) return;
+    const size = cropDisplaySize();
+    const maxX = Math.max(0, (size.width - CROP_STAGE) / 2);
+    const maxY = Math.max(0, (size.height - CROP_STAGE) / 2);
+    cropState.x = Math.min(maxX, Math.max(-maxX, cropState.x));
+    cropState.y = Math.min(maxY, Math.max(-maxY, cropState.y));
+    img.style.width = size.width + "px";
+    img.style.height = size.height + "px";
+    img.style.left = (CROP_STAGE / 2 - size.width / 2 + cropState.x) + "px";
+    img.style.top = (CROP_STAGE / 2 - size.height / 2 + cropState.y) + "px";
+    const zoom = document.getElementById("crop-zoom");
+    if (zoom) zoom.value = String(cropState.scale);
+}
+
+function openAvatarCrop(kind, file) {
+    const dialog = document.getElementById("crop-dialog");
+    const img = document.getElementById("crop-image");
+    if (!dialog || !img) return;
+    if (cropState.url) URL.revokeObjectURL(cropState.url);
+    cropState.kind = kind;
+    cropState.scale = 1;
+    cropState.x = 0;
+    cropState.y = 0;
+    cropState.dragging = false;
+    cropState.url = URL.createObjectURL(file);
+    img.onload = () => {
+        cropState.imgW = img.naturalWidth || 1;
+        cropState.imgH = img.naturalHeight || 1;
+        cropRender();
+    };
+    img.src = cropState.url;
+    const zoom = document.getElementById("crop-zoom");
+    if (zoom) zoom.value = "1";
+    dialog.hidden = false;
+}
+
+function closeAvatarCrop() {
+    const dialog = document.getElementById("crop-dialog");
+    if (dialog) dialog.hidden = true;
+    if (cropState.url) {
+        URL.revokeObjectURL(cropState.url);
+        cropState.url = "";
+    }
+}
+
+function applyAvatarCrop() {
+    const img = document.getElementById("crop-image");
+    if (!img || !cropState.imgW) return;
+    const size = cropDisplaySize();
+    const left = CROP_STAGE / 2 - size.width / 2 + cropState.x;
+    const top = CROP_STAGE / 2 - size.height / 2 + cropState.y;
+    const sx = (0 - left) / size.base;
+    const sy = (0 - top) / size.base;
+    const sourceSize = CROP_STAGE / size.base;
+    const canvas = document.createElement("canvas");
+    canvas.width = CROP_OUTPUT;
+    canvas.height = CROP_OUTPUT;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, sx, sy, sourceSize, sourceSize, 0, 0, CROP_OUTPUT, CROP_OUTPUT);
+    const kind = cropState.kind;
+    canvas.toBlob((blob) => {
+        if (!blob) {
+            setSettingsMsg("裁剪失败", "err");
+            return;
+        }
+        closeAvatarCrop();
+        uploadAvatar(kind, new File([blob], "avatar.png", { type: "image/png" }));
+    }, "image/png");
+}
+
 /* ---------- 设置页 → 说明 ---------- */
 
 async function loadHelp() {
@@ -1187,7 +1374,8 @@ async function init() {
     document.getElementById("settings-save").addEventListener("click", saveSettings);
 
     // 外观: 背景图选择 / 恢复默认
-    const bgChoose = document.getElementById("bg-choose");    const bgInput = document.getElementById("bg-input");
+    const bgChoose = document.getElementById("bg-choose");
+    const bgInput = document.getElementById("bg-input");
     if (bgChoose && bgInput) {
         bgChoose.addEventListener("click", () => bgInput.click());
         bgInput.addEventListener("change", () => {
@@ -1201,6 +1389,70 @@ async function init() {
     const bgReset = document.getElementById("bg-reset");
     if (bgReset) {
         bgReset.addEventListener("click", resetBackground);
+    }
+
+    // 外观: 头像(模型 / 用户)选择 / 恢复默认
+    for (const kind of ["model", "user"]) {
+        const choose = document.getElementById("avatar-" + kind + "-choose");
+        const input = document.getElementById("avatar-" + kind + "-input");
+        if (choose && input) {
+            choose.addEventListener("click", () => input.click());
+            input.addEventListener("change", () => {
+                const file = input.files && input.files[0];
+                input.value = "";
+                if (file) {
+                    openAvatarCrop(kind, file);
+                }
+            });
+        }
+        const reset = document.getElementById("avatar-" + kind + "-reset");
+        if (reset) {
+            reset.addEventListener("click", () => resetAvatar(kind));
+        }
+    }
+
+    // 头像裁剪弹窗: 拖动 / 滚轮 / 滑块 / 确定 / 取消
+    const cropStage = document.getElementById("crop-stage");
+    if (cropStage) {
+        cropStage.addEventListener("pointerdown", (event) => {
+            cropState.dragging = true;
+            cropState.startX = event.clientX;
+            cropState.startY = event.clientY;
+            cropState.startOffX = cropState.x;
+            cropState.startOffY = cropState.y;
+            event.preventDefault();
+        });
+        window.addEventListener("pointermove", (event) => {
+            if (!cropState.dragging) return;
+            cropState.x = cropState.startOffX + (event.clientX - cropState.startX);
+            cropState.y = cropState.startOffY + (event.clientY - cropState.startY);
+            cropRender();
+        });
+        window.addEventListener("pointerup", () => {
+            cropState.dragging = false;
+        });
+        cropStage.addEventListener("wheel", (event) => {
+            event.preventDefault();
+            cropState.scale = Math.min(4, Math.max(1, cropState.scale * (event.deltaY > 0 ? 0.92 : 1.08)));
+            cropRender();
+        }, { passive: false });
+    }
+    const cropZoom = document.getElementById("crop-zoom");
+    if (cropZoom) {
+        cropZoom.addEventListener("input", () => {
+            cropState.scale = Math.min(4, Math.max(1, parseFloat(cropZoom.value) || 1));
+            cropRender();
+        });
+    }
+    const cropOk = document.getElementById("crop-ok");
+    if (cropOk) cropOk.addEventListener("click", applyAvatarCrop);
+    const cropCancel = document.getElementById("crop-cancel");
+    if (cropCancel) cropCancel.addEventListener("click", closeAvatarCrop);
+    const cropDialog = document.getElementById("crop-dialog");
+    if (cropDialog) {
+        cropDialog.addEventListener("click", (event) => {
+            if (event.target === cropDialog) closeAvatarCrop();
+        });
     }
 
     // 顶栏: 更新按钮

@@ -1,7 +1,7 @@
 # === encoding: utf-8 ===
 # === language and version: python 3.14.5 ===
 # === project name: my_agent ===
-# === version: v1.1.1 ===
+# === version: v1.1.2 ===
 
 # my_agent —— 一个自己搭的 AI Agent
 
@@ -22,7 +22,8 @@
 - **背景图**：默认是静态星空紫图；「设置 → 外观」可以选本地图片当背景（存到程序目录的 `background/`），或一键恢复默认
 - **开机视频**：自检完成后后台全屏播放（强制最上层、只认 ESC、没有暂停/快进/倒放、播完自动关）；启动顺序是视频 → 主界面
 - **上传文件**：点 📎 弹系统文件选择框；上传文件夹里有《源文件信息.md》记着 副本路径 / 原文件路径 / 大小 / 类型 / 权限 / md5 / 上传时间；读用副本、改删原文件用原文件路径
-- **14 个真实工具**：`thinking` 记思考 / `creat_file` 建文件 / `delete_file` 删文件 / `read_file` 读文件 / `write_file` 写文件 / `go_internet` 上网取正文 / `run_file` 运行文件 / `get_now_time` 取时间 / `run_powershell` 跑 PowerShell / `creat_docker_env` 建 Docker 沙箱 / `find_path` 找路径 / `creat_image` 生图 / `look_image` 识图 / `take_screenshot` 截屏
+- **14 个真实工具**：`thinking` 记思考 / `creat_file` 建文件 / `delete_file` 删文件 / `read_file` 读文件 / `write_file` 写文件 / `go_internet` 爬网页（文本 / 链接 / 图片 / 视频 / 文件） / `run_file` 运行文件 / `get_now_time` 取时间 / `run_powershell` 跑 PowerShell / `creat_docker_env` 建 Docker 沙箱 / `find_path` 找路径 / `creat_image` 生图 / `look_image` 识图 / `take_screenshot` 截屏
+- **头像 / 人设**：设置里可以分别给「模型头像 / 用户头像」选图片（圆形显示，带裁剪框，默认 logo）；「用户提示词（人设）」也能在设置里改；「单轮工具调用上限」同样可调
 - **工具自动循环**：模型自己决定调哪个工具，最多连续 5 步，执行结果自动回填给模型
 - **跨对话记忆**：每个对话单独一个记忆文件 `memory/conversations/<对话id>.json`，下次启动接着聊；发给模型的只有**对话记忆**（user + 最终 assistant 回复），工具调用和工具结果只存不发送，省 token
 - **三档权限**：高 / 普通 / 低，对应三套安全提示词，限制它能碰哪些文件
@@ -206,7 +207,7 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 | `delete_file` | `file_path` | 删文件（不能删文件夹） |
 | `read_file` | `file_path`, `encoding` | 读文件内容 |
 | `write_file` | `file_path`, `write_message`, `mode`, `encoding` | 写文件，默认 `a` 追加，`w` 覆盖 |
-| `go_internet` | `url` | 抓网页并提取正文，支持传多个 URL |
+| `go_internet` | `url`, `types`, `save_dir`, `max_files`, `max_size_mb`, `text_limit` | 爬网页（带简单反爬绕过：换 UA / 补 Referer / 重试）：文本、超链接返回给模型；图片 / 视频 / 其它文件保存到 `save_dir`（默认程序目录 `downloads`），只报成功没有和路径，不把二进制内容发给模型 |
 | `run_file` | `file_path`, `file_args`, `encoding` | 运行 `.exe/.bat/.py` 等文件（超时 20 秒） |
 | `get_now_time` | — | 取当前日期时间 |
 | `run_powershell` | `command` | 在 Windows 上执行单条 PowerShell 命令 |
@@ -224,7 +225,7 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 
 | 文件 | 作用 | 谁写 |
 |---|---|---|
-| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` `auto_chat` `image_api` `background_image` | 设置向导 / 设置页 |
+| `setting.json` | 用户设置：`had_setting` `model` `base_url` `agent_able` `agent_power` `location` `temperature` `utc_offset` `auto_chat` `max_use_tool_step` `image_api` `background_image` `avatar_model` `avatar_user` | 设置向导 / 设置页 |
 | `total_system_prompt.json` | 三段提示词：`personality_system_prompt` `safe_system_prompt` `work_system_prompt` | 设置向导 + `system_prompt/` |
 | `tool_calling.json` | 工具说明书，一个数组，元素是 OpenAI tools 格式（14 个工具） | 手写 |
 | `memory/main_memory.json` | 开机自检占位（空数组） | 首次运行 |
@@ -232,6 +233,7 @@ add_memory(轮次结束标记 INSULATION_CMD_END)
 | `workspaces.json` | 工作区 / 对话目录（标题、预览、当前对话） | `workspace_store.py` |
 | `memory/item_memory.md` | 临时思考区，`thinking` 工具读写 | 模型通过工具 |
 | `background/` | 用户设的背景图（`background.<扩展名>`） | 设置 → 外观 |
+| `avatar/` | 用户设的头像（`model.<扩展名>` / `user.<扩展名>`） | 设置 → 外观 |
 | `use_journal.txt` | 启动日志，每次追加一行 | `write_use_journal.py` |
 
 ### 记忆是怎么分轮的

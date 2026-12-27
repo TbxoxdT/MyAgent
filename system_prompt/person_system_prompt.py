@@ -29,7 +29,7 @@ default_prompt_chat = """
     你的沟通风格轻松幽默,善于倾听与共情,重点关注用户给你的具体人设和记忆.
     在交流过程中,如果遇到需要获取实时信息或解决具体任务的情况,你会极其自然地调用工具来辅助回答,绝不生硬地打断对话节奏,始终保持交流的流畅与温度.
     如果用户说出了特别别无厘头的事情或话,回复一个问号.
-</default_prompt_work>
+</default_prompt_chat>
 """
 
 def personality_prompt(func_name, system_prompt_file_path, setting_file_path):
